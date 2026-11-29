@@ -350,3 +350,11 @@ class AsistenciasPortalResponse(BaseModel):
     dias_asistidos_mes: List[str]
     historial: List[AsistenciaPortalItem]
 
+
+
+class CredencialPortalResponse(BaseModel):
+    """QR firmado de entrada (E-44). `codigo` es lo que lee el lector; `svg` es el mismo código dibujado."""
+    codigo: str
+    svg: str
+    serie: int
+    vence: date

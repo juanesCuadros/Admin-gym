@@ -45,6 +45,34 @@ class Settings(BaseSettings):
             )
         return key_str
 
+    # QR firmado de entrada (E-44): semilla Ed25519 de 32 bytes en hexadecimal (64 caracteres).
+    # Opcional: sin ella los QR se siguen registrando al pagar, pero el portal no puede mostrarlos.
+    # Se genera con `python scripts/generar_llave_qr.py`. CREDENCIAL_QR_KID identifica la llave (1–255)
+    # para poder cambiarla más adelante sin invalidar de golpe los QR ya entregados.
+    CREDENCIAL_QR_LLAVE_PRIVADA: str = ""
+    CREDENCIAL_QR_KID: int = 1
+
+    @field_validator("CREDENCIAL_QR_LLAVE_PRIVADA")
+    @classmethod
+    def validate_credencial_qr_llave(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            return v
+        try:
+            semilla = bytes.fromhex(v)
+        except ValueError:
+            raise ValueError("CREDENCIAL_QR_LLAVE_PRIVADA debe ser una cadena hexadecimal válida.")
+        if len(semilla) != 32:
+            raise ValueError("CREDENCIAL_QR_LLAVE_PRIVADA debe tener 32 bytes (64 caracteres hexadecimales).")
+        return v
+
+    @field_validator("CREDENCIAL_QR_KID")
+    @classmethod
+    def validate_credencial_qr_kid(cls, v: int) -> int:
+        if not 1 <= v <= 255:
+            raise ValueError("CREDENCIAL_QR_KID debe estar entre 1 y 255.")
+        return v
+
     # Correo saliente (app/core/email): 'log' escribe el correo en el log; 'resend' lo envía por Resend.
     EMAIL_MODO: str = "log"
     RESEND_API_KEY: str = ""
