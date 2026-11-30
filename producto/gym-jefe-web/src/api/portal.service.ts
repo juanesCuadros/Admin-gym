@@ -3,6 +3,7 @@ import { STORAGE, toApiError } from './client';
 import type {
   ActualizarPerfilDeportistaRequest,
   AsistenciasPortalResponse,
+  CredencialPortalResponse,
   DeportistaAuthPerfilDto,
   FinanzasDeportistaResponse,
   IniciarAccesoDeportistaResponse,
@@ -20,6 +21,9 @@ export const PORTAL_STORAGE = {
   access: 'gymos_portal_access_token',
   user: 'gymos_portal_deportista',
 } as const;
+
+/** Último QR recibido: se muestra aunque en la puerta del gimnasio no haya señal. */
+const CLAVE_QR_GUARDADO = 'gymos_portal_qr';
 
 export const EVENTO_PORTAL_SESION_EXPIRADA = 'gymos_portal_session_expired';
 
@@ -46,6 +50,22 @@ export function leerSesionPortal(): DeportistaAuthPerfilDto | null {
 export function limpiarSesionPortal(): void {
   localStorage.removeItem(PORTAL_STORAGE.access);
   localStorage.removeItem(PORTAL_STORAGE.user);
+  localStorage.removeItem(CLAVE_QR_GUARDADO);
+}
+
+export function leerQrGuardado(): CredencialPortalResponse | null {
+  const raw = localStorage.getItem(CLAVE_QR_GUARDADO);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as CredencialPortalResponse;
+  } catch {
+    localStorage.removeItem(CLAVE_QR_GUARDADO);
+    return null;
+  }
+}
+
+export function olvidarQrGuardado(): void {
+  localStorage.removeItem(CLAVE_QR_GUARDADO);
 }
 
 const portalClient = axios.create({
@@ -154,6 +174,13 @@ export const portalService = {
 
   async registrarMedicion(data: RegistrarMedicionPortalRequest): Promise<MedicionPortalItem> {
     const res = await portalClient.post<MedicionPortalItem>('/portal/mediciones', data);
+    return res.data;
+  },
+
+  /** Pide el QR de entrada al servidor y lo guarda en el celular para mostrarlo sin internet. */
+  async obtenerCredencial(): Promise<CredencialPortalResponse> {
+    const res = await portalClient.get<CredencialPortalResponse>('/portal/credencial');
+    localStorage.setItem(CLAVE_QR_GUARDADO, JSON.stringify(res.data));
     return res.data;
   },
 

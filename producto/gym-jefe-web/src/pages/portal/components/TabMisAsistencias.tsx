@@ -223,7 +223,7 @@ export const TabMisAsistencias: React.FC<TabMisAsistenciasProps> = ({ asistencia
                         <td>{formatFechaNegocio(item.fecha_local)}</td>
                         <td>{item.hora_local} hrs</td>
                         <td style={{ textTransform: 'capitalize' }}>
-                          {item.metodo === 'huella' ? 'Huella dactilar' : 'Recepción (Manual)'}
+                          {item.metodo === 'huella' ? 'Huella dactilar' : item.metodo === 'qr' ? 'Código QR' : 'Recepción (Manual)'}
                         </td>
                         <td>
                           <Badge
@@ -272,7 +272,7 @@ export const TabMisAsistencias: React.FC<TabMisAsistenciasProps> = ({ asistencia
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                     <span>Hora: {item.hora_local} hrs</span>
-                    <span>{item.metodo === 'huella' ? 'Huella dactilar' : 'Recepción manual'}</span>
+                    <span>{item.metodo === 'huella' ? 'Huella dactilar' : item.metodo === 'qr' ? 'Código QR' : 'Recepción manual'}</span>
                   </div>
                 </div>
               ))}
