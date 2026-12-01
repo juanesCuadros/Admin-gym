@@ -18,6 +18,9 @@ base64 = "0.22"
 # El kit del lector de huella (DigitalPersona) se carga al usarlo: la app abre aunque no esté instalado.
 libloading = "0.8"
 chrono = { version = "0.4.45", features = ["serde"] }
+# QR firmado de entrada (E-44): verificar la firma Ed25519 y leer el base32 sin internet.
+data-encoding = "2"
+ed25519-dalek = "2"
 chrono-tz = "0.10.4"
 rand = "0.8"
 rusqlite = { version = "0.42.0", features = ["bundled-sqlcipher-vendored-openssl"] }

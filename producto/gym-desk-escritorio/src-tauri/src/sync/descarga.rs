@@ -86,6 +86,7 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         tx.execute_batch(
             "DELETE FROM gimnasio; DELETE FROM permisos_rol; DELETE FROM planes; DELETE FROM productos;
              DELETE FROM deportistas; DELETE FROM membresias; DELETE FROM congelamientos; DELETE FROM pases_dia;
+             DELETE FROM credenciales_qr;
              UPDATE staff_local SET activo = 0, eliminado = 1;
              UPDATE sync_estado SET descarga_inicial_completa = 0 WHERE id = 1;",
         )?;
@@ -193,6 +194,32 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         )?;
         total += 1;
     }
+    // QR vigente de cada socio (E-44). Solo viaja el vigente; si llega uno de serie menor (una página
+    // repetida), no pisa al que ya se tiene.
+    for c in filas(r, "credenciales") {
+        let serie = c["serie"].as_i64().filter(|s| *s > 0).ok_or_else(|| respuesta_invalida("credenciales.serie"))?;
+        tx.execute(
+            "INSERT INTO credenciales_qr (deportista_id, id, serie, vence) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(deportista_id) DO UPDATE SET id = excluded.id, serie = excluded.serie, vence = excluded.vence
+               WHERE excluded.serie >= credenciales_qr.serie",
+            params![obligatorio(c, "deportista_id")?, obligatorio(c, "id")?, serie, obligatorio(c, "vence")?],
+        )?;
+        total += 1;
+    }
+    // Llaves públicas para verificar los QR sin red. Cada página trae la lista completa; un servidor
+    // anterior a E-44 no la manda y entonces no se toca.
+    if let Some(llaves) = r["llaves_credencial"].as_array() {
+        tx.execute("DELETE FROM llaves_credencial", [])?;
+        for l in llaves {
+            let kid = l["kid"].as_i64().filter(|k| (1..=255).contains(k)).ok_or_else(|| respuesta_invalida("llaves_credencial.kid"))?;
+            let publica = obligatorio(l, "publica")?;
+            if crate::acceso::credencial::hex_a_bytes(&publica).map(|b| b.len()) != Some(32) {
+                return Err(respuesta_invalida("llaves_credencial.publica"));
+            }
+            tx.execute("INSERT INTO llaves_credencial (kid, publica) VALUES (?1, ?2)", params![kid, publica.to_lowercase()])?;
+        }
+    }
+
     // Lo cobrado aquí que aún no llegó al servidor no se deshace con la descarga.
     crate::caja::membresias::reaplicar_sin_subir(&tx)?;
 

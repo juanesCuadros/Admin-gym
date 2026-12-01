@@ -10,6 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::json;
 
+use crate::acceso::credencial::{self, ErrorCredencial};
 use crate::acceso::regla::{self, Entrada};
 use crate::auditoria::{self, Actor};
 use crate::error::{ErrorApp, Resultado};
@@ -95,6 +96,18 @@ fn tiene_pase_dia(conn: &Connection, deportista_id: &str, hoy: NaiveDate) -> Res
 
 /// Estado de acceso de un cliente para el día `hoy`. `None` si no existe o fue eliminado.
 pub fn evaluar_cliente(conn: &Connection, deportista_id: &str, hoy: NaiveDate) -> Resultado<Option<ClienteEvaluado>> {
+    evaluar_cliente_con(conn, deportista_id, hoy, None)
+}
+
+/// Igual que `evaluar_cliente`. Con `vence_firmado` (un QR más nuevo que esta estación) se usa ese
+/// vencimiento si es posterior al que se conoce: el socio pagó mientras la estación no tenía red.
+/// Lo demás que la estación sabe sigue mandando: desactivado, congelado, eliminado.
+fn evaluar_cliente_con(
+    conn: &Connection,
+    deportista_id: &str,
+    hoy: NaiveDate,
+    vence_firmado: Option<NaiveDate>,
+) -> Resultado<Option<ClienteEvaluado>> {
     let Some((id, nombre, tipo_documento, documento, activo)) = conn
         .query_row(
             "SELECT id, nombre, tipo_documento, documento, activo FROM deportistas WHERE id = ?1 AND eliminado = 0",
@@ -158,6 +171,15 @@ pub fn evaluar_cliente(conn: &Connection, deportista_id: &str, hoy: NaiveDate) -
                 )
                 .optional()?
                 .unwrap_or(false);
+        }
+    }
+
+    if let Some(firmado) = vence_firmado {
+        if entrada.fecha_vencimiento.is_none_or(|conocido| conocido < firmado) {
+            entrada.tiene_membresia = true;
+            entrada.ultima_cancelada = false;
+            entrada.fecha_vencimiento = Some(firmado);
+            vencimiento_texto = Some(firmado.to_string());
         }
     }
 
@@ -265,6 +287,78 @@ pub fn registrar_ingreso(
             .ok_or_else(error_no_encontrado)?,
     };
     let cliente = evaluar_cliente(conn, &deportista_id, fecha_negocio(ahora))?.ok_or_else(error_no_encontrado)?;
+    guardar_ingreso(conn, ahora, usuario, cliente, metodo, serde_json::Map::new())
+}
+
+fn error_qr(e: ErrorCredencial) -> ErrorApp {
+    match e {
+        ErrorCredencial::Formato => ErrorApp::nuevo(
+            "QR_ILEGIBLE",
+            "El QR no se leyó bien o no es de GymDesk. Pide al socio subir el brillo del celular y vuelve a leerlo.",
+        ),
+        ErrorCredencial::Llave => ErrorApp::nuevo(
+            "QR_LLAVE_DESCONOCIDA",
+            "Esta estación aún no puede verificar este QR. Conéctala a internet un momento o registra el ingreso por documento.",
+        ),
+        ErrorCredencial::Firma => ErrorApp::nuevo(
+            "QR_NO_VALIDO",
+            "Este QR no es válido: fue alterado o no lo emitió GymDesk. Verifica a la persona por su documento.",
+        ),
+    }
+}
+
+/// Ingreso con el QR firmado del portal (E-44), con red o sin ella.
+///
+/// Orden: formato → firma → gimnasio → que no sea un QR ya reemplazado → regla de acceso de siempre.
+/// Si el QR es más nuevo que lo que tiene la estación, entra con el vencimiento firmado y el ingreso
+/// queda por revisar en el servidor (decisión del 29-nov). Un QR rechazado no deja ingreso: sin una
+/// firma válida no se sabe de quién es.
+pub fn registrar_ingreso_qr(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, codigo: &str) -> Resultado<ResultadoIngreso> {
+    exigir_permiso_ingreso(conn, usuario)?;
+    let datos = credencial::verificar(codigo, &credencial::llaves_locales(conn)?).map_err(error_qr)?;
+
+    let gimnasio: String = conn.query_row("SELECT id FROM gimnasio LIMIT 1", [], |f| f.get(0)).optional()?.ok_or_else(error_sin_datos)?;
+    if !datos.gimnasio_id.eq_ignore_ascii_case(&gimnasio) {
+        return Err(ErrorApp::nuevo("QR_OTRO_GIMNASIO", "Este QR es de otro gimnasio."));
+    }
+    let serie_local: Option<i64> = conn
+        .query_row("SELECT serie FROM credenciales_qr WHERE deportista_id = ?1", [&datos.deportista_id], |f| f.get(0))
+        .optional()?;
+    let serie = i64::from(datos.serie);
+    if serie_local.is_some_and(|local| serie < local) {
+        return Err(ErrorApp::nuevo(
+            "QR_REEMPLAZADO",
+            "Este QR ya fue reemplazado por uno más nuevo. Pide al socio abrir el portal para ver el actual.",
+        ));
+    }
+    let mas_nueva = serie_local.is_none_or(|local| serie > local);
+
+    let hoy = fecha_negocio(ahora);
+    let mut cliente = evaluar_cliente_con(conn, &datos.deportista_id, hoy, mas_nueva.then_some(datos.vence))?.ok_or_else(|| {
+        ErrorApp::nuevo(
+            "QR_SOCIO_DESCONOCIDO",
+            "Esta estación aún no tiene a este socio. Conéctala a internet un momento o registra el ingreso por documento.",
+        )
+    })?;
+    if mas_nueva && cliente.abre {
+        cliente.mensaje = format!("{} El QR es más nuevo que los datos de esta estación: el ingreso queda por revisar.", cliente.mensaje);
+    }
+    let mut extra = serde_json::Map::new();
+    extra.insert("credencial_serie".into(), json!(datos.serie));
+    extra.insert("credencial_vence".into(), json!(datos.vence.to_string()));
+    extra.insert("credencial_mas_nueva".into(), json!(mas_nueva));
+    guardar_ingreso(conn, ahora, usuario, cliente, "qr", extra)
+}
+
+/// Guarda el ingreso y su operación en la cola, en la misma transacción. Ignora relecturas de 3 segundos.
+fn guardar_ingreso(
+    conn: &Connection,
+    ahora: DateTime<Utc>,
+    usuario: &UsuarioSesion,
+    cliente: ClienteEvaluado,
+    metodo: &str,
+    extra: serde_json::Map<String, serde_json::Value>,
+) -> Resultado<ResultadoIngreso> {
     let ts = a_texto(ahora);
 
     let previo: Option<String> = conn
@@ -289,18 +383,15 @@ pub fn registrar_ingreso(
         });
     }
 
+    let mut carga = json!({
+        "deportista_id": cliente.id, "metodo": metodo, "resultado": cliente.resultado,
+        "estado": cliente.estado, "con_pase_dia": cliente.con_pase_dia,
+    });
+    if let Some(objeto) = carga.as_object_mut() {
+        objeto.extend(extra);
+    }
     let tx = conn.unchecked_transaction()?;
-    let id = outbox::encolar(
-        &tx,
-        ahora,
-        "ingreso",
-        Some(&usuario.id),
-        &[],
-        &json!({
-            "deportista_id": cliente.id, "metodo": metodo, "resultado": cliente.resultado,
-            "estado": cliente.estado, "con_pase_dia": cliente.con_pase_dia,
-        }),
-    )?;
+    let id = outbox::encolar(&tx, ahora, "ingreso", Some(&usuario.id), &[], &carga)?;
     tx.execute(
         "INSERT INTO ingresos (id, tipo, deportista_id, deportista_nombre, metodo, resultado, estado, con_pase_dia, mensaje,
                                staff_id, ocurrido_en, fecha_negocio)
