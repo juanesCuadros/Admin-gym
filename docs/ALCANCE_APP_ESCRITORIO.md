@@ -47,7 +47,7 @@ cliente tiene wifi inestable y hoy, si la red se cae, recepción no puede dejar 
 | E-24 | Pantalla de estaciones | En `gym-jefe-web`, Configuración, solo el Jefe |
 | E-25 | Quién decide el ingreso | Siempre la estación, con sus datos locales, con red o sin ella. Un solo camino. El servidor guarda lo que pasó y no lo vuelve a decidir |
 | E-26 | Pantalla de ingreso (14-nov) | Nombre, documento, plan, vencimiento y días. **Sin foto** (entra con la cámara, fase 4) y **sin "saldo"** (ese concepto no existe en el sistema) |
-| E-27 | Código del carné (14-nov) | El código de barras o QR contiene el número de documento. No se generan carnés en la fase 2. Lo leído por el lector queda como método `manual` |
+| E-27 | Código del carné (14-nov) | **Reemplazada por E-44 (29-nov).** Decía: el código de barras o QR contiene el número de documento y lo leído queda como método `manual`. Sigue vigente solo la parte del documento: tecleado o leído de un carné, es método `manual` |
 | E-28 | Hora de los ingresos sin red (14-nov) | La estación manda su reloj en cada envío. Hasta 5 minutos de desfase se acepta su hora; con más, el servidor la corrige con ese desfase y el ingreso queda por revisar. Si el reloj del equipo retrocede, la estación lo avisa en pantalla |
 | E-29 | Salidas (14-nov) | Fuera de la fase 2. Se registran en la web |
 | E-30 | Ingreso que el servidor habría negado (14-nov) | Se registra tal cual y queda por revisar, sin cambiar el resultado |
@@ -64,6 +64,7 @@ cliente tiene wifi inestable y hoy, si la red se cae, recepción no puede dejar 
 | E-41 | Foto del cliente (22-nov) | Cambia E-26: entra ya, con la cámara web, al registrar un cliente desde la estación. **Opcional**: si la cámara falla o el cliente no quiere, no bloquea |
 | E-43 | Huella (22-nov, fase 4 adelantada) | Trait `LectorHuella` con dos piezas: `digitalpersona` (kit oficial U.are.U de HID, `dpfpdd.dll` y `dpfj.dll` cargadas al usarlas; plantillas ANSI 378; falsa aceptación 1 en 100.000; **sin probar con el aparato**) y `simulado` (cambia E-10: queda disponible en el instalador para recorrer el flujo sin lector, marcado "solo para pruebas"). El Jefe elige el lector en Equipo. La comparación es en la estación, también sin red; la plantilla sube por `huella_enrolar` y el servidor la guarda cifrada. Pendiente: descargar las huellas a otras estaciones |
 | E-42 | Cobro sobre un turno cerrado a la fuerza (22-nov) | Cambia E-33: lo que la estación cobre sobre un turno que el Jefe cerró a la fuerza va al siguiente turno abierto, marcado por revisar; el turno cerrado no se toca (P-11). **Pendiente de construir** |
+| E-44 | QR firmado de entrada (29-nov, reemplaza E-27) | El socio abre su QR en el portal: `GD1` + base32 con gimnasio, socio, serie y vencimiento, firmado con Ed25519. **Una sola llave para toda la plataforma**, con `kid` para poder rotarla; la privada vive solo en el `.env` del servidor (`CREDENCIAL_QR_LLAVE_PRIVADA`, la pone Juan) y las estaciones reciben la pública con `/sync/pull`, así verifican sin red. La estación revisa en orden: formato → firma → gimnasio → serie no menor que la que conoce → su regla de acceso de siempre. Cada cambio del vencimiento (pago, renovación, anulación, congelamiento) emite la serie siguiente y la anterior deja de servir. **Si el QR es más nuevo que la estación**, entra con el vencimiento firmado y el ingreso queda por revisar (`CREDENCIAL_MAS_NUEVA`); si la estación sabe que el socio está desactivado o congelado, no entra. Un QR rechazado no deja ingreso (sin firma válida no se sabe de quién es). El documento tecleado sigue como método `manual`. El portal guarda el último QR en el celular para mostrarlo sin señal. Migración 082 y local 0011 |
 
 ## 3. Fases y criterio de terminado
 
@@ -128,7 +129,7 @@ Ninguno bloquea la fase 0. Cada uno se debe resolver antes de la fase que lo usa
 | V-01 | **PIN del personal** | **Resuelto (12-nov):** ver E-14 | 0 |
 | V-02 | **Foto del deportista** | **Aplazado (14-nov):** fuera de la fase 2 (E-26). Sigue sin existir el campo ni dónde guardarla; se decide con la cámara | 4 |
 | V-03 | **"Saldo" en la pantalla de ingreso** | **Resuelto (14-nov):** no se muestra (E-26) | 2 |
-| V-04 | **QR** | **Resuelto (14-nov):** contiene el documento (E-27) | 2 |
+| V-04 | **QR** | **Resuelto (29-nov):** QR firmado del portal (E-44), que reemplaza E-27. El documento tecleado sigue como método `manual` | 2 |
 | V-05 | **Pago mixto** | **Ya existe** en `origin/main` (migración 060). La estación usa el mismo contrato | 3 |
 | V-06 | **Cierre diario y cuadre mensual** | **Resuelto (22-nov):** ver E-35 | 3 |
 | V-07 | **Horario del personal** | Existe el turno de trabajo (entrada, salida y horas, migración 065). Confirmar si "horario del personal" es eso | 5 |
