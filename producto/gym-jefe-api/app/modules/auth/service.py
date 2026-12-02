@@ -89,6 +89,7 @@ class AuthService:
             ("recepcionista", "reportes", False, False, False, False),
             ("recepcionista", "configuracion", False, False, False, False),
             ("recepcionista", "gastos", False, False, False, False),
+            ("recepcionista", "facturacion", False, False, False, False),
             # Rol Entrenador
             ("entrenador", "control_ingreso", False, True, False, False),
             ("entrenador", "caja", False, False, False, False),
@@ -101,6 +102,7 @@ class AuthService:
             ("entrenador", "reportes", False, False, False, False),
             ("entrenador", "configuracion", False, False, False, False),
             ("entrenador", "gastos", False, False, False, False),
+            ("entrenador", "facturacion", False, False, False, False),
         ]
 
         insert_stmt = text("""
