@@ -292,7 +292,7 @@ export const ControlIngresoPanel: React.FC<{
               className="gd-ingreso-campo"
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
-              placeholder="Documento, carné o nombre"
+              placeholder="Documento, nombre o QR del portal"
               autoComplete="off"
               spellCheck={false}
               autoFocus

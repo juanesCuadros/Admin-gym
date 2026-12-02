@@ -153,7 +153,7 @@ export const HistorialIngresosPage: React.FC = () => {
                 {
                   header: 'Registró',
                   accessor: (i) =>
-                    `${i.metodo === 'huella' ? 'Huella' : 'Manual'}${i.registrado_por_nombre ? ` · ${i.registrado_por_nombre}` : ''}`,
+                    `${i.metodo === 'huella' ? 'Huella' : i.metodo === 'qr' ? 'QR' : 'Manual'}${i.registrado_por_nombre ? ` · ${i.registrado_por_nombre}` : ''}`,
                 },
               ]}
               data={datos.items}

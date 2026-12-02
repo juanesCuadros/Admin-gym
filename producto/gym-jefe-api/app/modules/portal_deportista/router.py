@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
@@ -8,6 +8,7 @@ from app.core.dependencies import AuthenticatedDeportista, get_current_deportist
 from app.modules.portal_deportista.schemas import (
     ActualizarPerfilDeportistaRequest,
     AsistenciasPortalResponse,
+    CredencialPortalResponse,
     EstablecerPasswordDeportistaRequest,
     FinanzasDeportistaResponse,
     FotoPerfilResponse,
@@ -24,7 +25,9 @@ from app.modules.portal_deportista.schemas import (
     ValidarPinDeportistaRequest,
     ValidarPinDeportistaResponse,
 )
+from app.modules.credenciales.service import CredencialService, svg_del_qr
 from app.modules.portal_deportista.service import PortalDeportistaService
+from app.core.credencial_qr import DatosCredencial, firmar, llave_configurada
 
 router = APIRouter(prefix="/portal", tags=["12. Portal del Deportista"])
 
@@ -109,6 +112,40 @@ async def get_perfil_portal(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ):
     return await PortalDeportistaService.obtener_perfil(session, current_dep)
+
+
+@router.get(
+    "/credencial",
+    response_model=CredencialPortalResponse,
+    summary="QR firmado de entrada del deportista autenticado (E-44)",
+)
+async def get_credencial_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    """
+    Devuelve el QR vigente. Si el vencimiento cambió sin pasar por un cobro (carga inicial, congelamiento),
+    aquí se emite el nuevo. El id del socio sale del token: nadie puede pedir el QR de otro.
+    """
+    llave = llave_configurada()
+    if llave is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"codigo": "QR_NO_CONFIGURADO", "mensaje": "El QR de entrada todavía no está disponible. Pregunta en recepción."},
+        )
+    vigente = await CredencialService.actualizar(session, current_dep.gimnasio_id, current_dep.deportista_id)
+    if vigente is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"codigo": "SIN_MEMBRESIA", "mensaje": "Aún no tienes una membresía. Tu QR aparece cuando pagues una."},
+        )
+    kid, privada = llave
+    codigo = firmar(
+        DatosCredencial(kid=kid, gimnasio_id=current_dep.gimnasio_id, deportista_id=current_dep.deportista_id,
+                        serie=vigente.serie, vence=vigente.vence),
+        privada,
+    )
+    return CredencialPortalResponse(codigo=codigo, svg=svg_del_qr(codigo), serie=vigente.serie, vence=vigente.vence)
 
 
 @router.patch(

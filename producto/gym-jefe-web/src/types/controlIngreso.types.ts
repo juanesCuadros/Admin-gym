@@ -25,7 +25,7 @@ export interface DeportistaCheckinDto {
 export interface CheckinResponseDto {
   checkin_id?: number | null;
   tipo: 'ingreso' | 'cortesia';
-  metodo: 'manual' | 'huella';
+  metodo: 'manual' | 'huella' | 'qr';
   /** Resultado del acceso. `alerta_mora` = pasó, pero con alerta de pago (nombre del backend). */
   resultado: 'abrio' | 'alerta_mora' | 'negado';
   comando_torniquete: boolean;

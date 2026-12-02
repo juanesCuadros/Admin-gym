@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from app.core.audit import AuditService
 from app.core.timezone import get_local_day_range_utc, now_local, today_local
 from app.modules.caja.reglas import calcular_vencimiento_renovacion_c2
+from app.modules.credenciales.service import CredencialService
 from app.modules.caja.schemas import (
     MedioPagoDto,
     ListadoTurnosResponse,
@@ -1519,6 +1520,11 @@ class CajaService:
 
         await cls._guardar_medios(session, gym_id, data.pagos, pago_membresia_id=pago_id)
 
+        # QR de entrada (E-44): el pago cambia el vencimiento, así que el QR anterior queda reemplazado.
+        await CredencialService.actualizar_por_membresias(
+            session, gym_id, [data.membresia_id] if data.membresia_id else [m["id"] for m in membs]
+        )
+
         return PagoMembresiaResponseDto(
             id=pago_id,
             turno_id=turno_id,
@@ -1811,6 +1817,7 @@ class CajaService:
                 SET fecha_vencimiento = :recalculada, updated_at = now()
                 WHERE id = :m_id
             """), {"recalculada": nueva_venc, "m_id": m_id})
+        await CredencialService.actualizar_por_membresias(session, gym_id, membresias_a_recalcular)
 
         # 6. Auditoría append-only
         await AuditService.registrar(

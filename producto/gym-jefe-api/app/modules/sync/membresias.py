@@ -26,6 +26,7 @@ from app.core.audit import AuditService
 from app.core.timezone import LOCAL_TZ
 from app.modules.caja.reglas import calcular_vencimiento_renovacion_c2
 from app.modules.caja.service import CajaService
+from app.modules.credenciales.service import CredencialService
 from app.modules.sync.caja import (
     MAX_MONTO,
     _exigir_staff,
@@ -142,6 +143,8 @@ async def _insertar_pago(ctx: Contexto, datos: _PayloadCobro, turno_id: UUID, me
                     VALUES (:g, :p, :metodo, :tipo, :monto)"""),
             {"g": gym_id, "p": ctx.op.id, "metodo": m.metodo.strip(), "tipo": m.tipo_medio, "monto": Decimal(m.monto)},
         )
+    # QR de entrada (E-44): si el cobro cambió el vencimiento, el QR anterior queda reemplazado.
+    await CredencialService.actualizar_por_membresias(ctx.session, gym_id, [membresia_id])
 
 
 # ---------------------------------------------------------------------------
