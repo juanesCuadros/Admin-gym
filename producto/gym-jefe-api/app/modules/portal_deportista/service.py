@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import jwt
 from fastapi import HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1142,7 +1143,8 @@ class PortalDeportistaService:
         dep: AuthenticatedDeportista,
         req: SubirFotoPerfilRequest,
     ) -> FotoPerfilResponse:
-        webp_bytes, media_type = optimizar_foto_deportista(req.foto_base64)
+        # Pillow trabaja en un hilo aparte: decodificar hasta 6 MB no debe frenar al resto de solicitudes.
+        webp_bytes, media_type = await run_in_threadpool(optimizar_foto_deportista, req.foto_base64)
 
         await session.execute(
             text("""
