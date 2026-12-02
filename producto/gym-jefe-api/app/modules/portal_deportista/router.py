@@ -20,6 +20,7 @@ from app.modules.portal_deportista.schemas import (
     PerfilDeportistaResponse,
     RegistrarMedicionPortalRequest,
     SubirFotoPerfilRequest,
+    TemaPortalResponse,
     ValidarPinDeportistaRequest,
     ValidarPinDeportistaResponse,
 )
@@ -85,6 +86,18 @@ async def login_portal(
 # =====================================================================
 # 2. RUTAS PROTEGIDAS DEL DEPORTISTA (CERO IDOR)
 # =====================================================================
+
+@router.get(
+    "/tema",
+    response_model=TemaPortalResponse,
+    summary="Colores y logo del gimnasio del deportista autenticado (la app los pide después de entrar)",
+)
+async def get_tema_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.obtener_tema(session, current_dep)
+
 
 @router.get(
     "/perfil",

@@ -1,5 +1,6 @@
 import base64
 import hmac
+import json
 import secrets
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -51,6 +52,7 @@ from app.modules.portal_deportista.schemas import (
     ProgresoResumenDto,
     RegistrarMedicionPortalRequest,
     SubirFotoPerfilRequest,
+    TemaPortalResponse,
     ValidarPinDeportistaRequest,
     ValidarPinDeportistaResponse,
 )
@@ -60,6 +62,15 @@ PIN_VIGENCIA_MINUTOS = 15
 SETUP_TOKEN_MINUTOS = 10
 PORTAL_TOKEN_HORAS = 12
 MAX_INTENTOS_PIN = 3
+MAX_INTENTOS_LOGIN_IP = 15
+MAX_INTENTOS_LOGIN_CUENTA = 5
+
+# App móvil (sin subdominio): mismos textos exista o no el correo.
+MENSAJE_PIN_GENERICO = (
+    "Si tu correo está inscrito en un gimnasio, te enviamos un código de 6 dígitos. Revisa tu bandeja de entrada."
+)
+MENSAJE_PASO_PASSWORD = "Ingresa tu contraseña. Si es tu primera vez o la olvidaste, pide un código."
+MENSAJE_PIN_INVALIDO_GENERICO = "El código es incorrecto o ya no sirve. Si fallas 3 veces, pide uno nuevo."
 
 
 def _crear_token_portal(
@@ -160,6 +171,31 @@ class PortalDeportistaService:
         await verificar_suscripcion_operativa(session, gym_id)
         return await cls._buscar_deportista_en_gym(session, gym_id, correo_norm)
 
+    @classmethod
+    async def _resolver_por_correo(
+        cls,
+        session: AsyncSession,
+        correo: str,
+        *,
+        verificar_suscripcion: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        App móvil (sin subdominio): resuelve el gimnasio por el correo con la función acotada
+        `gimnasio_id_por_correo_deportista` y busca la ficha. Nunca lanza: si no hay ficha, si el gimnasio no está
+        activo o si su suscripción está bloqueada, devuelve None y quien llama responde lo mismo que para un correo
+        que no existe. Así no se revela si el correo está inscrito ni a qué gimnasio va.
+        """
+        correo_norm = correo.strip().lower()
+        gym_id = await fijar_gimnasio_por_correo_deportista(session, correo_norm)
+        if not gym_id:
+            return None
+        if verificar_suscripcion:
+            try:
+                await verificar_suscripcion_operativa(session, gym_id)
+            except HTTPException:
+                return None
+        return await cls._buscar_deportista_en_gym(session, gym_id, correo_norm)
+
     @staticmethod
     async def _buscar_deportista_en_gym(
         session: AsyncSession,
@@ -216,6 +252,9 @@ class PortalDeportistaService:
             f"Revisa tu bandeja de entrada para continuar."
         )
 
+        if data.subdominio is None:
+            return await cls._iniciar_acceso_sin_subdominio(session, correo, data.forzar_pin)
+
         info = await cls._resolver_contexto_y_deportista(session, correo, data.subdominio)
 
         if not info:
@@ -230,9 +269,7 @@ class PortalDeportistaService:
                 vigencia_minutos=PIN_VIGENCIA_MINUTOS,
             )
 
-        gym_id: UUID = info["gimnasio_id"]
-        deportista_id: UUID = info["deportista_id"]
-        await verificar_suscripcion_operativa(session, gym_id)
+        await verificar_suscripcion_operativa(session, info["gimnasio_id"])
 
         # Si ya tiene cuenta activa con contraseña y no pidió expresamente un PIN (olvido/reenvío),
         # pasa al paso de ingresar su contraseña.
@@ -243,6 +280,60 @@ class PortalDeportistaService:
                 mensaje="Ingresa tu contraseña para acceder a tu portal de deportista.",
                 vigencia_minutos=PIN_VIGENCIA_MINUTOS,
             )
+
+        await cls._emitir_pin(session, info, correo, silencioso=False)
+
+        return IniciarAccesoDeportistaResponse(
+            paso_siguiente="pin",
+            correo=correo,
+            mensaje=mensaje_pin,
+            vigencia_minutos=PIN_VIGENCIA_MINUTOS,
+        )
+
+    @classmethod
+    async def _iniciar_acceso_sin_subdominio(
+        cls,
+        session: AsyncSession,
+        correo: str,
+        forzar_pin: bool,
+    ) -> IniciarAccesoDeportistaResponse:
+        """
+        App móvil: la respuesta no depende de que el correo exista. Sin `forzar_pin` siempre pide la contraseña
+        (la app ofrece "es mi primera vez / la olvidé" para pedir el código). Con `forzar_pin` siempre dice que
+        se envió el código, y solo lo envía si hay una ficha activa en un gimnasio operativo.
+        """
+        if not forzar_pin:
+            return IniciarAccesoDeportistaResponse(
+                paso_siguiente="password",
+                correo=correo,
+                mensaje=MENSAJE_PASO_PASSWORD,
+                vigencia_minutos=PIN_VIGENCIA_MINUTOS,
+            )
+
+        info = await cls._resolver_por_correo(session, correo)
+        if info:
+            await cls._emitir_pin(session, info, correo, silencioso=True)
+        else:
+            _ = hash_token(f"anti_enum_dummy:{correo}:{secrets.token_hex(16)}")
+        return IniciarAccesoDeportistaResponse(
+            paso_siguiente="pin",
+            correo=correo,
+            mensaje=MENSAJE_PIN_GENERICO,
+            vigencia_minutos=PIN_VIGENCIA_MINUTOS,
+        )
+
+    @classmethod
+    async def _emitir_pin(
+        cls,
+        session: AsyncSession,
+        info: Dict[str, Any],
+        correo: str,
+        *,
+        silencioso: bool,
+    ) -> None:
+        """Genera el PIN, invalida los anteriores y programa el correo al confirmar la transacción."""
+        gym_id: UUID = info["gimnasio_id"]
+        deportista_id: UUID = info["deportista_id"]
 
         # Control anti-abuso: máximo 5 códigos emitidos en los últimos 10 minutos para este deportista
         res_rate = await session.execute(
@@ -255,7 +346,9 @@ class PortalDeportistaService:
             {"gym_id": gym_id, "dep_id": deportista_id},
         )
         if (res_rate.scalar() or 0) >= 5:
-            # Incluso en límite de envíos, no revelamos existencia de forma insegura, pero informamos esperar
+            if silencioso:
+                # App móvil: un 429 solo le pasa a un correo inscrito, así que revelaría que existe.
+                return
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail={
@@ -312,13 +405,6 @@ class PortalDeportistaService:
 
         on_commit(session, _enviar_pin)
 
-        return IniciarAccesoDeportistaResponse(
-            paso_siguiente="pin",
-            correo=correo,
-            mensaje=mensaje_pin,
-            vigencia_minutos=PIN_VIGENCIA_MINUTOS,
-        )
-
     @classmethod
     async def validar_pin(
         cls,
@@ -334,7 +420,17 @@ class PortalDeportistaService:
             },
         )
 
-        info = await cls._resolver_contexto_y_deportista(session, correo, data.subdominio)
+        # App móvil (sin subdominio): todo error de PIN es el mismo, para no revelar si el correo existe
+        # ni si tiene un código pendiente. Se siguen contando los intentos y el código muere al tercero.
+        sin_subdominio = data.subdominio is None
+        if sin_subdominio:
+            error_generico = HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"codigo": "PIN_INVALIDO", "mensaje": MENSAJE_PIN_INVALIDO_GENERICO},
+            )
+            info = await cls._resolver_por_correo(session, correo)
+        else:
+            info = await cls._resolver_contexto_y_deportista(session, correo, data.subdominio)
         if not info:
             _ = hash_token(f"dummy_pin:{correo}:{data.pin}")
             raise error_generico
@@ -384,6 +480,8 @@ class PortalDeportistaService:
                     {"ch": f"{stored_hash}:{intentos}:{nonce}", "id": inv["id"]},
                 )
                 await session.commit()
+                if sin_subdominio:
+                    raise error_generico
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail={
@@ -401,6 +499,8 @@ class PortalDeportistaService:
                 {"ch": f"{stored_hash}:{intentos}:{nonce}", "id": inv["id"]},
             )
             await session.commit()
+            if sin_subdominio:
+                raise error_generico
             restantes = MAX_INTENTOS_PIN - intentos
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -642,6 +742,9 @@ class PortalDeportistaService:
             },
         )
 
+        if data.subdominio is None:
+            return await cls._login_sin_subdominio(session, data, correo, client_ip, credenciales_invalidas)
+
         info = await cls._resolver_contexto_y_deportista(session, correo, data.subdominio)
         gym_id = info["gimnasio_id"] if info else await fijar_gimnasio_por_subdominio(session, (data.subdominio or "").strip().lower())
 
@@ -682,11 +785,87 @@ class PortalDeportistaService:
                 await cls._registrar_intento_fallido(gym_id, correo, client_ip)
             raise credenciales_invalidas
 
+        await verificar_suscripcion_operativa(session, info["gimnasio_id"])
+        return await cls._completar_login(session, info, correo, client_ip)
+
+    @classmethod
+    async def _login_sin_subdominio(
+        cls,
+        session: AsyncSession,
+        data: LoginPasswordDeportistaRequest,
+        correo: str,
+        client_ip: Optional[str],
+        credenciales_invalidas: HTTPException,
+    ) -> LoginDeportistaResponse:
+        """
+        App móvil: el gimnasio sale del correo. Un correo que no existe se comporta igual que uno que sí:
+        mismo 401, mismo bloqueo tras 5 fallos en 30 minutos (se cuentan por correo, aunque no haya gimnasio)
+        y una verificación de contraseña ficticia para que el tiempo de respuesta no lo delate. Solo con la
+        contraseña correcta se informa que el gimnasio está suspendido.
+        """
+        res = await session.execute(
+            text("SELECT platform.intentos_fallidos_correo_deportista(:c, now() - interval '30 minutes')"),
+            {"c": correo},
+        )
+        if (res.scalar() or 0) >= MAX_INTENTOS_LOGIN_CUENTA:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "codigo": "CUENTA_BLOQUEADA_TEMPORALMENTE",
+                    "mensaje": "Demasiados intentos fallidos para esta cuenta. Bloqueada temporalmente por 30 minutos.",
+                },
+            )
+
+        info = await cls._resolver_por_correo(session, correo, verificar_suscripcion=False)
+        habilitada = bool(
+            info
+            and info.get("cuenta_id")
+            and info.get("hash_password")
+            and info.get("cuenta_activa")
+            and info.get("deportista_activo")
+        )
+        if habilitada:
+            valida = verify_password(data.password, info["hash_password"])
+        else:
+            cls._verificar_password_ficticia(data.password)
+            valida = False
+        if not valida:
+            await cls._registrar_intento_portal(info["gimnasio_id"] if info else None, correo, client_ip, False)
+            raise credenciales_invalidas
+
+        await verificar_suscripcion_operativa(session, info["gimnasio_id"])
+        return await cls._completar_login(session, info, correo, client_ip)
+
+    _hash_ficticio: Optional[str] = None
+
+    @classmethod
+    def _verificar_password_ficticia(cls, password: str) -> None:
+        """Gasta el mismo tiempo que una verificación real (argon2) cuando no hay cuenta que verificar."""
+        if cls._hash_ficticio is None:
+            cls._hash_ficticio = hash_password(secrets.token_urlsafe(24))
+        verify_password(password, cls._hash_ficticio)
+
+    @staticmethod
+    async def _registrar_intento_portal(gym_id: Optional[UUID], correo: str, ip: Optional[str], exito: bool) -> None:
+        """Como `_registrar_intento_fallido`, pero admite que no haya gimnasio (migración 112)."""
+        async with async_session_maker() as audit_session:
+            async with audit_session.begin():
+                await audit_session.execute(
+                    text("SELECT platform.registrar_intento_login_deportista(:g, :c, CAST(:ip AS inet), :e)"),
+                    {"g": gym_id, "c": correo, "ip": ip, "e": exito},
+                )
+
+    @classmethod
+    async def _completar_login(
+        cls,
+        session: AsyncSession,
+        info: Dict[str, Any],
+        correo: str,
+        client_ip: Optional[str],
+    ) -> LoginDeportistaResponse:
         gym_id: UUID = info["gimnasio_id"]
         deportista_id: UUID = info["deportista_id"]
         cuenta_id: UUID = info["cuenta_id"]
-
-        await verificar_suscripcion_operativa(session, gym_id)
 
         # Registrar login exitoso (resetea ventana de fuerza bruta)
         await session.execute(
@@ -721,6 +900,34 @@ class PortalDeportistaService:
                 correo=str(info["correo"] or correo),
                 telefono=info["telefono"],
             ),
+        )
+
+    # =====================================================================
+    # 1b. IDENTIDAD VISUAL DEL GIMNASIO (CON SESIÓN)
+    # =====================================================================
+
+    @staticmethod
+    async def obtener_tema(session: AsyncSession, dep: AuthenticatedDeportista) -> TemaPortalResponse:
+        """Colores y logo del gimnasio del socio. El gimnasio sale del token (RLS ya fijado por la dependencia)."""
+        res = await session.execute(
+            text("SELECT nombre, branding FROM platform.tenant WHERE id = :g"),
+            {"g": dep.gimnasio_id},
+        )
+        row = res.mappings().one()
+        branding = row["branding"]
+        if isinstance(branding, str):
+            try:
+                branding = json.loads(branding)
+            except ValueError:
+                branding = {}
+        if not isinstance(branding, dict):
+            branding = {}
+        return TemaPortalResponse(
+            gimnasio_nombre=row["nombre"],
+            logo_url=branding.get("logo_url"),
+            primary_color=branding.get("primary_color"),
+            secondary_color=branding.get("secondary_color"),
+            accent_color=branding.get("accent_color"),
         )
 
     # =====================================================================
