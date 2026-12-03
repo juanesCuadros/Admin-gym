@@ -19,6 +19,8 @@ from app.modules.portal_deportista.schemas import (
     MedicionesPortalResponse,
     MedicionPortalItem,
     PerfilDeportistaResponse,
+    RefreshPortalRequest,
+    RefreshPortalResponse,
     RegistrarMedicionPortalRequest,
     SubirFotoPerfilRequest,
     TemaPortalResponse,
@@ -89,6 +91,30 @@ async def login_portal(
 # =====================================================================
 # 2. RUTAS PROTEGIDAS DEL DEPORTISTA (CERO IDOR)
 # =====================================================================
+
+@router.post(
+    "/auth/refresh",
+    response_model=RefreshPortalResponse,
+    summary="Renovar la sesión de la app con el refresh (rota; reusar uno viejo revoca la sesión)",
+)
+async def refresh_portal(
+    data: RefreshPortalRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.renovar_sesion(session, data.refresh_token)
+
+
+@router.post(
+    "/auth/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Cerrar la sesión de este celular (revoca su refresh)",
+)
+async def logout_portal(
+    data: RefreshPortalRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    await PortalDeportistaService.cerrar_sesion(session, data.refresh_token)
+
 
 @router.get(
     "/tema",

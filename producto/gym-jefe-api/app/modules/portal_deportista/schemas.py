@@ -151,6 +151,17 @@ class DeportistaAuthPerfilDto(BaseModel):
 class LoginDeportistaResponse(BaseModel):
     access_token: str
     deportista: DeportistaAuthPerfilDto
+    # Sesión larga de la app (30 días, rota en cada uso). La web puede ignorarlo.
+    refresh_token: Optional[str] = None
+
+
+class RefreshPortalRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=20, max_length=200)
+
+
+class RefreshPortalResponse(BaseModel):
+    access_token: str
+    refresh_token: str
 
 
 class TemaPortalResponse(BaseModel):

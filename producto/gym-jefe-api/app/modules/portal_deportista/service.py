@@ -31,6 +31,7 @@ from app.core.email import correo_pin_portal_deportista, email_adaptador
 from app.core.imagenes import optimizar_foto_deportista
 from app.core.security import decode_access_token, hash_password, hash_token, verify_password
 from app.modules.deportistas.service import DeportistasService
+from app.modules.portal_deportista import sesion as sesion_portal
 from app.modules.portal_deportista.schemas import (
     ActualizarPerfilDeportistaRequest,
     AsistenciaPortalItem,
@@ -51,6 +52,7 @@ from app.modules.portal_deportista.schemas import (
     PagoMembresiaPortalItem,
     PerfilDeportistaResponse,
     ProgresoResumenDto,
+    RefreshPortalResponse,
     RegistrarMedicionPortalRequest,
     SubirFotoPerfilRequest,
     TemaPortalResponse,
@@ -679,9 +681,11 @@ class PortalDeportistaService:
             cuenta_id=cuenta_id,
             gym_id=gym_id,
         )
+        refresh_token = await sesion_portal.emitir_refresh(session, gym_id, cuenta_id)
 
         return LoginDeportistaResponse(
             access_token=access_token,
+            refresh_token=refresh_token,
             deportista=DeportistaAuthPerfilDto(
                 id=deportista_id,
                 cuenta_id=cuenta_id,
@@ -887,9 +891,11 @@ class PortalDeportistaService:
             cuenta_id=cuenta_id,
             gym_id=gym_id,
         )
+        refresh_token = await sesion_portal.emitir_refresh(session, gym_id, cuenta_id)
 
         return LoginDeportistaResponse(
             access_token=access_token,
+            refresh_token=refresh_token,
             deportista=DeportistaAuthPerfilDto(
                 id=deportista_id,
                 cuenta_id=cuenta_id,
@@ -902,6 +908,21 @@ class PortalDeportistaService:
                 telefono=info["telefono"],
             ),
         )
+
+    @staticmethod
+    async def renovar_sesion(session: AsyncSession, refresh_token: str) -> RefreshPortalResponse:
+        """Rota el refresh y emite un access token nuevo (sesión de 30 días que se renueva sola)."""
+        row, nuevo_refresh = await sesion_portal.rotar(session, refresh_token)
+        access_token = _crear_token_portal(
+            deportista_id=row["deportista_id"],
+            cuenta_id=row["cuenta_app_id"],
+            gym_id=row["gimnasio_id"],
+        )
+        return RefreshPortalResponse(access_token=access_token, refresh_token=nuevo_refresh)
+
+    @staticmethod
+    async def cerrar_sesion(session: AsyncSession, refresh_token: str) -> None:
+        await sesion_portal.cerrar(session, refresh_token)
 
     # =====================================================================
     # 1b. IDENTIDAD VISUAL DEL GIMNASIO (CON SESIÓN)
