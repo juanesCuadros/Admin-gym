@@ -27,6 +27,7 @@ from app.modules.caja.service import CajaService
 from app.modules.sync.dependencias import EstacionAutenticada
 from app.modules.sync.ingresos import hora_del_ingreso
 from app.modules.sync.push import Contexto, Efecto, OperacionInvalida, Revision
+from app.modules.sync.linea_web import factura_de_operacion
 
 MAX_MONTO = 100_000_000  # 100 millones de pesos: más que eso en un solo movimiento es un error de digitación.
 
@@ -66,6 +67,8 @@ class _PayloadVenta(BaseModel):
     pagos: List[_Medio] = Field(default_factory=list, max_length=5)
     valor_recibido: Optional[int] = Field(None, ge=0, le=MAX_MONTO)
     nota: Optional[str] = Field(None, max_length=300)
+    # Solo cuando el cliente pide factura electrónica. Se valida aparte: un comprador mal escrito no rechaza la venta.
+    factura: Optional[Dict[str, Any]] = None
 
 
 class _PayloadEgreso(BaseModel):
@@ -435,8 +438,13 @@ async def venta(ctx: Contexto) -> Efecto:
     )
     revisiones.append(await _permiso_caja(ctx, "crear", "una venta"))
     revisiones.append(revision_reloj)
+    extra_factura, revision_factura = await factura_de_operacion(ctx, staff, datos.factura, "ventas", venta_id=venta_id)
+    revisiones.append(revision_factura)
     revision = _unir(revisiones, "ventas", str(venta_id))
-    return Efecto(respuesta={"venta_id": str(venta_id), "turno_id": str(turno["id"]), "created_at": momento.isoformat()}, revision=revision)
+    return Efecto(
+        respuesta={"venta_id": str(venta_id), "turno_id": str(turno["id"]), "created_at": momento.isoformat(), **extra_factura},
+        revision=revision,
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ Reglas (ALCANCE_APP_ESCRITORIO.md E-36 y §5.1, decisiones del 22-nov-2026):
 """
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -40,6 +40,7 @@ from app.modules.sync.caja import (
     _unir,
 )
 from app.modules.sync.push import Contexto, Efecto, OperacionInvalida, Revision
+from app.modules.sync.linea_web import factura_de_operacion
 
 MAX_DIAS = 3650
 
@@ -57,6 +58,8 @@ class _PayloadCobro(BaseModel):
     pagos: List[_Medio] = Field(default_factory=list, max_length=5)
     valor_recibido: Optional[int] = Field(None, ge=0, le=MAX_MONTO)
     nota: Optional[str] = Field(None, max_length=300)
+    # Solo cuando el cliente pide factura electrónica (se valida aparte, nunca rechaza el cobro).
+    factura: Optional[Dict[str, Any]] = None
 
 
 class _PayloadRenovar(_PayloadCobro):
@@ -227,10 +230,14 @@ async def renovar(ctx: Contexto) -> Efecto:
     )
     revisiones.append(await _permiso_caja(ctx, "crear", "una renovación"))
     revisiones.append(revision_reloj)
+    extra_factura, revision_factura = await factura_de_operacion(
+        ctx, staff, datos.factura, "pagos_membresia", pago_membresia_id=ctx.op.id
+    )
+    revisiones.append(revision_factura)
     revision = _unir(revisiones, "pagos_membresia", str(ctx.op.id))
     return Efecto(
         respuesta={"pago_id": str(ctx.op.id), "membresia_id": str(memb["id"]), "turno_id": str(turno["id"]),
-                   "fecha_vencimiento": nueva.isoformat()},
+                   "fecha_vencimiento": nueva.isoformat(), **extra_factura},
         revision=revision,
     )
 
@@ -323,9 +330,13 @@ async def vender(ctx: Contexto) -> Efecto:
     )
     revisiones.append(await _permiso_caja(ctx, "crear", "una venta de plan"))
     revisiones.append(revision_reloj)
+    extra_factura, revision_factura = await factura_de_operacion(
+        ctx, staff, datos.factura, "pagos_membresia", pago_membresia_id=ctx.op.id
+    )
+    revisiones.append(revision_factura)
     revision = _unir(revisiones, "pagos_membresia", str(ctx.op.id))
     return Efecto(
         respuesta={"pago_id": str(ctx.op.id), "membresia_id": str(datos.membresia_id), "turno_id": str(turno["id"]),
-                   "fecha_inicio": inicio.isoformat(), "fecha_vencimiento": vence.isoformat()},
+                   "fecha_inicio": inicio.isoformat(), "fecha_vencimiento": vence.isoformat(), **extra_factura},
         revision=revision,
     )

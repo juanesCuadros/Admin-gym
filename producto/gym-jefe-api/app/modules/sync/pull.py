@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.sync.dependencias import EstacionAutenticada
+from app.modules.sync.linea_web import COLUMNAS_FACTURACION, filas_facturacion
 from app.modules.sync.schemas import PullResponse, SuscripcionEstacionDto
 
 LIMITE_POR_DEFECTO = 500
@@ -59,6 +60,15 @@ _TABLAS: List[tuple] = [
         AND created_at >= now() - interval '2 days'
         AND EXISTS (SELECT 1 FROM platform.venta_items i WHERE i.venta_id = platform.ventas.id AND i.tipo = 'pase_dia')
     """),
+    # Línea web, diciembre 2026 (docs/PLAN-LINEA-WEB-2026-12.md §5.1). Nunca viajan credenciales.
+    ("facturacion", "facturacion_config", "uuid", COLUMNAS_FACTURACION),
+    ("llaves_pago", "llaves_pago", "uuid", """
+        id, tipo, valor, titular, metodo, orden, activa,
+        CASE WHEN qr IS NULL THEN NULL ELSE '/api/v1/pagos/llaves/' || id || '/qr?v=' || qr_version END AS qr_url
+    """),
+    ("facturas", "facturas_electronicas", "uuid", """
+        id, venta_id, pago_membresia_id, estado, numero, cufe, qr_url, public_url, motivo, created_at
+    """, "AND created_at >= now() - interval '2 days'"),
 ]
 
 
@@ -180,6 +190,7 @@ class PullService:
             {"v": version_app, "id": estacion.id, "g": gym_id},
         )
 
+        await filas_facturacion(session, gym_id, cambios["facturacion"])
         eliminados = [{"tabla": e["tabla"], "id": e["registro_id"]} for e in cambios.pop("eliminados")]
         return PullResponse(
             epoca=estado["e"],
