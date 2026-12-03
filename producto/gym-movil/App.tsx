@@ -16,6 +16,7 @@ import { MeasurementsScreen } from './src/screens/MeasurementsScreen';
 import { AttendanceScreen } from './src/screens/AttendanceScreen';
 import { QrScreen } from './src/screens/QrScreen';
 import { PagosScreen } from './src/screens/PagosScreen';
+import { RutinaScreen } from './src/screens/RutinaScreen';
 
 // Pantallas de la barra inferior más las que se abren desde Inicio (con botón de volver).
 type Pantalla = MainTabKey | 'pagos';
@@ -51,6 +52,7 @@ const RootNavigator: React.FC = () => {
       {flowState === 'authenticated' && activeTab === 'inicio' && (
         <HomeScreen onSelectTab={setActiveTab} onAbrirPagos={() => setActiveTab('pagos')} />
       )}
+      {flowState === 'authenticated' && activeTab === 'rutina' && <RutinaScreen onSelectTab={setActiveTab} />}
       {flowState === 'authenticated' && activeTab === 'qr' && <QrScreen onSelectTab={setActiveTab} />}
       {flowState === 'authenticated' && activeTab === 'pagos' && <PagosScreen onVolver={() => setActiveTab('inicio')} />}
       {flowState === 'authenticated' && activeTab === 'mediciones' && (

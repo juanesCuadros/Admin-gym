@@ -6,7 +6,7 @@ import { useTheme } from '../theme/ThemeContext';
 
 // Solo lo que existe va en la barra (regla de VISION-Y-FASES: lo que no está se oculta, no se muestra
 // "en construcción"). Clases queda fuera por decisión de Juan.
-export type MainTabKey = 'inicio' | 'qr' | 'mediciones' | 'asistencias';
+export type MainTabKey = 'inicio' | 'rutina' | 'qr' | 'mediciones' | 'asistencias';
 
 interface BottomNavItem {
   key: MainTabKey;
@@ -18,6 +18,7 @@ interface BottomNavItem {
 
 const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
   { key: 'inicio', label: 'Inicio', icon: 'home-outline', activeIcon: 'home', enabled: true },
+  { key: 'rutina', label: 'Rutina', icon: 'barbell-outline', activeIcon: 'barbell', enabled: true },
   { key: 'qr', label: 'Mi QR', icon: 'qr-code-outline', activeIcon: 'qr-code', enabled: true },
   { key: 'mediciones', label: 'Mediciones', icon: 'scale-outline', activeIcon: 'scale', enabled: true },
   {

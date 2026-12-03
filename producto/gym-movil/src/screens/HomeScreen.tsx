@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { BottomTabBar, MainTabKey } from '../components/BottomTabBar';
 import { ProfileEditModal } from '../components/ProfileEditModal';
+import { AlertasSocioBanner } from '../components/AlertasSocio';
 import { fechaLarga } from '../utils/formato';
 
 interface HomeScreenProps {
@@ -120,6 +121,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab, onAbrirPago
             </View>
           </View>
         </View>
+
+        <AlertasSocioBanner onAccion={onAbrirPagos} />
 
         <TouchableOpacity
           activeOpacity={0.85}
