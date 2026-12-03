@@ -25,6 +25,17 @@ pub fn total() -> usize {
     MIGRACIONES.len()
 }
 
+/// Migraciones de esta versión que la base todavía no tiene, y si la base ya traía alguna (no es nueva).
+pub fn pendientes(conn: &Connection) -> Resultado<(usize, bool)> {
+    let existe: bool =
+        conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migraciones')", [], |f| f.get(0))?;
+    if !existe {
+        return Ok((MIGRACIONES.len(), false));
+    }
+    let hechas: i64 = conn.query_row("SELECT count(*) FROM _migraciones", [], |f| f.get(0))?;
+    Ok((MIGRACIONES.len().saturating_sub(hechas as usize), hechas > 0))
+}
+
 pub fn aplicar(conn: &mut Connection, ahora: &str) -> Resultado<u32> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS _migraciones (

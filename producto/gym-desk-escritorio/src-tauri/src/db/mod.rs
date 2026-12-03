@@ -2,6 +2,7 @@
 
 pub mod clave;
 pub mod migraciones;
+pub mod respaldo;
 
 use std::fs;
 use std::path::Path;
@@ -33,6 +34,16 @@ pub fn abrir(ruta: &Path, clave: &ClaveBase, ahora: DateTime<Utc>) -> Resultado<
     })?;
 
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
+    // Una versión nueva de GymDesk trae migraciones: antes de aplicarlas, respaldo de la base como estaba.
+    // Si el respaldo falla queda anotado y la app sigue: atender no se detiene por un respaldo.
+    let (por_aplicar, base_con_datos) = migraciones::pendientes(&conn)?;
+    if por_aplicar > 0 && base_con_datos {
+        if let Some(dir) = ruta.parent() {
+            if let Err(e) = respaldo::respaldar(&conn, dir, clave, respaldo::Motivo::Actualizacion, ahora) {
+                crate::registro::error("respaldo", &e.codigo, &e.mensaje);
+            }
+        }
+    }
     migraciones::aplicar(&mut conn, &a_texto(ahora))?;
     asegurar_estacion(&conn, ahora)?;
     Ok(conn)
@@ -43,7 +54,9 @@ pub fn preparar(dir: &Path, protector: &dyn ProtectorClave, ahora: DateTime<Utc>
     fs::create_dir_all(dir)?;
     let ruta = dir.join(NOMBRE_BASE);
     let clave = clave::obtener_o_crear(dir, protector, ruta.exists())?;
-    abrir(&ruta, &clave, ahora)
+    let conn = abrir(&ruta, &clave, ahora)?;
+    respaldo::diario_si_toca(&conn, dir, &clave, ahora);
+    Ok(conn)
 }
 
 /// Crea la fila única de la estación la primera vez, con su auditoría.
