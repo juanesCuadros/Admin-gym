@@ -154,6 +154,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab }) => {
           </View>
         </View>
 
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => onSelectTab('qr')}
+          style={[styles.qrButton, { backgroundColor: colors.primary }]}
+        >
+          <Ionicons name="qr-code" size={20} color="#FFFFFF" />
+          <Text style={styles.qrButtonText}>Mostrar mi QR de entrada</Text>
+        </TouchableOpacity>
+
         <View style={styles.kpiRow}>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -304,6 +313,16 @@ const styles = StyleSheet.create({
   membershipDetails: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   detailItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   detailText: { fontSize: 13, fontWeight: '500' },
+  qrButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 52,
+    borderRadius: 14,
+    marginBottom: 16,
+  },
+  qrButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   kpiRow: { flexDirection: 'row', gap: 12 },
   kpiBox: {
     flex: 1,

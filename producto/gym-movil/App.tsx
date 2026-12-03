@@ -14,6 +14,7 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MeasurementsScreen } from './src/screens/MeasurementsScreen';
 import { AttendanceScreen } from './src/screens/AttendanceScreen';
+import { QrScreen } from './src/screens/QrScreen';
 
 const RootNavigator: React.FC = () => {
   const { flowState, isBooting } = useAuth();
@@ -46,6 +47,7 @@ const RootNavigator: React.FC = () => {
       {flowState === 'authenticated' && activeTab === 'inicio' && (
         <HomeScreen onSelectTab={setActiveTab} />
       )}
+      {flowState === 'authenticated' && activeTab === 'qr' && <QrScreen onSelectTab={setActiveTab} />}
       {flowState === 'authenticated' && activeTab === 'mediciones' && (
         <MeasurementsScreen onSelectTab={setActiveTab} />
       )}

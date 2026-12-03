@@ -4,7 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
 
-export type MainTabKey = 'inicio' | 'rutinas' | 'mediciones' | 'clases' | 'asistencias';
+// Solo lo que existe va en la barra (regla de VISION-Y-FASES: lo que no está se oculta, no se muestra
+// "en construcción"). Clases queda fuera por decisión de Juan.
+export type MainTabKey = 'inicio' | 'qr' | 'mediciones' | 'asistencias';
 
 interface BottomNavItem {
   key: MainTabKey;
@@ -16,9 +18,8 @@ interface BottomNavItem {
 
 const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
   { key: 'inicio', label: 'Inicio', icon: 'home-outline', activeIcon: 'home', enabled: true },
-  { key: 'rutinas', label: 'Rutinas', icon: 'barbell-outline', activeIcon: 'barbell', enabled: false },
+  { key: 'qr', label: 'Mi QR', icon: 'qr-code-outline', activeIcon: 'qr-code', enabled: true },
   { key: 'mediciones', label: 'Mediciones', icon: 'scale-outline', activeIcon: 'scale', enabled: true },
-  { key: 'clases', label: 'Clases', icon: 'calendar-outline', activeIcon: 'calendar', enabled: false },
   {
     key: 'asistencias',
     label: 'Asistencias',

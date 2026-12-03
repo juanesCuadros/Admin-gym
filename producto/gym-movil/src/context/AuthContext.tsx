@@ -10,6 +10,7 @@ import {
   PerfilDeportistaResponse,
   RegistrarMedicionPayload,
 } from '../api/client';
+import { qrGuardado } from '../api/portal.service';
 import { useTheme } from '../theme/ThemeContext';
 
 export type AppFlowState =
@@ -100,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const limpiarEstadoLocal = async () => {
     await AsyncStorage.multiRemove([STORAGE_USER_KEY, STORAGE_PERFIL_KEY]).catch(() => {});
+    await qrGuardado.olvidar();
     await resetTheme();
     setUser(null);
     setPerfil(null);
