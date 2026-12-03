@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     EXPORTS_DIR: str = "./data/exports"
     PUBLIC_API_BASE_URL: str = "http://localhost:8000"
 
+    # Facturación electrónica (Factus): llave AES-256 en hex (64 caracteres). La MISMA en gym-jefe-api, que
+    # descifra al transmitir. Sin llave, el Super-Admin no puede guardar credenciales de Factus.
+    FACTUS_ENCRYPTION_KEY: str = ""
+    FACTUS_TIMEOUT_SEGUNDOS: float = 15.0
+
     # CORS (Without wildcard '*' to allow secure credentials)
     CORS_ORIGINS: List[str] = [
         "http://localhost",
