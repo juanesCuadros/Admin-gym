@@ -60,6 +60,10 @@ export interface ItemCola {
   intentos: number;
   codigo: string | null;
   mensaje: string | null;
+  /** Si quedó por revisar y el Jefe ya la resolvió en la web. */
+  resolucion: 'visto' | 'aplicar' | 'ajustar' | 'anular' | null;
+  revisado_por_nombre: string | null;
+  nota_revision: string | null;
 }
 
 export interface PaginaCola {

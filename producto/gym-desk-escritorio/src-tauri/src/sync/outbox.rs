@@ -187,11 +187,17 @@ pub struct ConteosCola {
     pub aplicadas: i64,
 }
 
+/// Una operación por revisar que el Jefe ya resolvió en la web deja de pedir atención (E-34).
+const YA_REVISADA: &str =
+    "EXISTS (SELECT 1 FROM revisiones r WHERE r.operacion_id = o.id AND r.estado_revision = 'revisado')";
+
 pub fn conteos(conn: &Connection) -> Resultado<ConteosCola> {
     Ok(conn.query_row(
-        "SELECT coalesce(sum(estado IN ('pendiente','enviando','retenida')), 0), coalesce(sum(estado = 'error'), 0),
-                coalesce(sum(estado = 'pendiente_revision'), 0), coalesce(sum(estado = 'aplicada'), 0)
-         FROM sync_outbox",
+        &format!(
+            "SELECT coalesce(sum(o.estado IN ('pendiente','enviando','retenida')), 0), coalesce(sum(o.estado = 'error'), 0),
+                    coalesce(sum(o.estado = 'pendiente_revision' AND NOT {YA_REVISADA}), 0), coalesce(sum(o.estado = 'aplicada'), 0)
+             FROM sync_outbox o"
+        ),
         [],
         |f| Ok(ConteosCola { por_enviar: f.get(0)?, con_error: f.get(1)?, por_revisar: f.get(2)?, aplicadas: f.get(3)? }),
     )?)
@@ -210,6 +216,10 @@ pub struct ItemCola {
     pub intentos: i64,
     pub codigo: Option<String>,
     pub mensaje: Option<String>,
+    /// Si quedó por revisar y el Jefe ya la resolvió: cómo (aplicar, ajustar, anular, visto), quién y su nota.
+    pub resolucion: Option<String>,
+    pub revisado_por_nombre: Option<String>,
+    pub nota_revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -221,12 +231,18 @@ pub struct PaginaCola {
 /// Lista la cola, lo más reciente primero. Sin `incluir_aplicadas` muestra solo lo que pide atención:
 /// lo que falta por subir, los errores y lo que quedó por revisar.
 pub fn listar(conn: &Connection, incluir_aplicadas: bool, limite: i64, desplazamiento: i64) -> Resultado<PaginaCola> {
-    let filtro = if incluir_aplicadas { "1 = 1" } else { "o.estado <> 'aplicada'" };
+    let filtro = if incluir_aplicadas {
+        "1 = 1".to_string()
+    } else {
+        format!("o.estado <> 'aplicada' AND NOT (o.estado = 'pendiente_revision' AND {YA_REVISADA})")
+    };
     let total: i64 = conn.query_row(&format!("SELECT count(*) FROM sync_outbox o WHERE {filtro}"), [], |f| f.get(0))?;
     let mut stmt = conn.prepare(&format!(
         "SELECT o.id, o.tipo, json_extract(o.payload, '$.accion'), s.nombre, o.ocurrida_en, o.estado, o.intentos,
-                o.ultimo_error_codigo, o.ultimo_error_mensaje
-         FROM sync_outbox o LEFT JOIN staff_local s ON s.id = o.staff_id
+                o.ultimo_error_codigo, o.ultimo_error_mensaje, r.resolucion, r.revisado_por_nombre, r.nota_revision
+         FROM sync_outbox o
+         LEFT JOIN staff_local s ON s.id = o.staff_id
+         LEFT JOIN revisiones r ON r.operacion_id = o.id AND r.estado_revision = 'revisado'
          WHERE {filtro}
          ORDER BY (o.estado = 'error') DESC, o.secuencia DESC
          LIMIT ?1 OFFSET ?2"
@@ -242,6 +258,9 @@ pub fn listar(conn: &Connection, incluir_aplicadas: bool, limite: i64, desplazam
             intentos: f.get(6)?,
             codigo: f.get(7)?,
             mensaje: f.get(8)?,
+            resolucion: f.get(9)?,
+            revisado_por_nombre: f.get(10)?,
+            nota_revision: f.get(11)?,
         })
     })?;
     Ok(PaginaCola { items: filas.collect::<Result<_, _>>()?, total })

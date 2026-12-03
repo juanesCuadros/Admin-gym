@@ -86,6 +86,7 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         tx.execute_batch(
             "DELETE FROM gimnasio; DELETE FROM permisos_rol; DELETE FROM planes; DELETE FROM productos;
              DELETE FROM deportistas; DELETE FROM membresias; DELETE FROM congelamientos; DELETE FROM pases_dia;
+             DELETE FROM revisiones;
              UPDATE staff_local SET activo = 0, eliminado = 1;
              UPDATE sync_estado SET descarga_inicial_completa = 0 WHERE id = 1;",
         )?;
@@ -190,6 +191,20 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         tx.execute(
             "INSERT OR REPLACE INTO pases_dia (id, deportista_id, created_at, anulada) VALUES (?1, ?2, ?3, ?4)",
             params![obligatorio(p, "id")?, obligatorio(p, "deportista_id")?, creado, booleano(p, "anulada")],
+        )?;
+        total += 1;
+    }
+    // Cómo resolvió el Jefe lo que esta estación dejó por revisar (E-34).
+    for v in filas(r, "revisiones") {
+        tx.execute(
+            "INSERT OR REPLACE INTO revisiones (id, operacion_id, motivo_codigo, motivo, estado_revision, resolucion,
+               revisado_por_nombre, revisado_en, nota_revision)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                obligatorio(v, "id")?, obligatorio(v, "operacion_id")?, obligatorio(v, "motivo_codigo")?, obligatorio(v, "motivo")?,
+                obligatorio(v, "estado_revision")?, texto(v, "resolucion"), texto(v, "revisado_por_nombre"),
+                instante_normalizado(v, "revisado_en"), texto(v, "nota_revision"),
+            ],
         )?;
         total += 1;
     }

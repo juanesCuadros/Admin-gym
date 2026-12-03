@@ -17,7 +17,13 @@ const MIGRACIONES: &[(u32, &str, &str)] = &[
     (8, "salud", include_str!("migraciones/0008_salud.sql")),
     (9, "puerta", include_str!("migraciones/0009_puerta.sql")),
     (10, "nota_cobros", include_str!("migraciones/0010_nota_cobros.sql")),
+    (11, "revisiones", include_str!("migraciones/0011_revisiones.sql")),
 ];
+
+/// Cuántas migraciones trae esta versión.
+pub fn total() -> usize {
+    MIGRACIONES.len()
+}
 
 pub fn aplicar(conn: &mut Connection, ahora: &str) -> Resultado<u32> {
     conn.execute_batch(
