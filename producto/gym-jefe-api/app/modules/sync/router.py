@@ -14,7 +14,13 @@ from app.modules.sync.pull import LIMITE_MAXIMO, LIMITE_POR_DEFECTO, PullService
 from app.modules.deportistas.schemas import MedicionCorporalResponse
 from app.modules.sync import caja, clientes, huellas, ingresos, membresias
 from app.modules.sync.push import MANEJADORES, PushService
-from app.modules.sync.revisiones import ListadoRevisionesResponse, RevisarRequest, RevisionDto, RevisionesService
+from app.modules.sync.revisiones import (
+    ListadoRevisionesResponse,
+    MembresiaDestinoDto,
+    RevisarRequest,
+    RevisionDto,
+    RevisionesService,
+)
 from app.modules.sync.schemas import (
     ActivarEstacionRequest,
     CrearEstacionRequest,
@@ -175,7 +181,18 @@ async def listar_revisiones(
 
 @sync_router.post(
     "/revisiones/{revision_id}/revisar", response_model=RevisionDto,
-    summary="Cerrar una revisión con nota. Solo el Jefe, una sola vez",
+    summary="Cerrar una revisión con nota: visto, aplicar, ajustar o anular con devolución. Solo el Jefe, una sola vez",
 )
-async def revisar(revision_id: Annotated[UUID, Path()], data: RevisarRequest, jefe: Jefe, session: Sesion):
-    return await RevisionesService.revisar(session, jefe.gimnasio_id, revision_id, jefe.id, jefe.nombre, data)
+async def revisar(
+    revision_id: Annotated[UUID, Path()], data: RevisarRequest, jefe: Jefe, session: Sesion,
+    x_idempotency_key: Annotated[Optional[str], Header(alias="X-Idempotency-Key", max_length=128)] = None,
+):
+    return await RevisionesService.revisar(session, jefe.gimnasio_id, revision_id, jefe.id, jefe.nombre, data, x_idempotency_key)
+
+
+@sync_router.get(
+    "/revisiones/{revision_id}/destinos", response_model=List[MembresiaDestinoDto],
+    summary="Membresías vigentes del cliente que pueden recibir los días de un pago por revisar",
+)
+async def destinos_revision(revision_id: Annotated[UUID, Path()], jefe: Jefe, session: Sesion):
+    return await RevisionesService.destinos(session, jefe.gimnasio_id, revision_id)
