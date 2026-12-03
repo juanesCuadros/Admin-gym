@@ -1006,8 +1006,9 @@ class PortalDeportistaService:
 
         if m_row:
             dias_restantes = (m_row["fecha_vencimiento"] - hoy).days
-            gracia = int(row["dias_gracia_mora"] or 3)
-            umbral = int(row["dias_umbral_por_vencer"] or 5)
+            # Parámetros del gimnasio tal cual: con 0 días de gracia, vencido ayer es "vencido" (CA3).
+            gracia = int(row["dias_gracia_mora"]) if row["dias_gracia_mora"] is not None else 3
+            umbral = int(row["dias_umbral_por_vencer"]) if row["dias_umbral_por_vencer"] is not None else 5
 
             if m_row["cancelada"]:
                 estado_m = "cancelado"

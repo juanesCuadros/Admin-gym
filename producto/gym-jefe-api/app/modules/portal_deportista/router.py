@@ -28,6 +28,8 @@ from app.modules.portal_deportista.schemas import (
     ValidarPinDeportistaResponse,
 )
 from app.modules.credenciales.service import CredencialService, svg_del_qr
+from app.modules.portal_deportista import alertas as alertas_portal
+from app.modules.portal_deportista import rutina as rutina_portal
 from app.modules.portal_deportista.service import PortalDeportistaService
 from app.core.credencial_qr import DatosCredencial, firmar, llave_configurada
 
@@ -114,6 +116,31 @@ async def logout_portal(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ):
     await PortalDeportistaService.cerrar_sesion(session, data.refresh_token)
+
+
+@router.get(
+    "/rutina",
+    response_model=rutina_portal.RutinasPortalResponse,
+    summary="Rutinas activas asignadas al deportista (solo lectura)",
+)
+async def get_rutina_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await rutina_portal.obtener(session, current_dep)
+
+
+@router.get(
+    "/alertas",
+    response_model=alertas_portal.AlertasSocioResponse,
+    summary="Alertas del socio (plan por vencer, en gracia, vencido, congelado, sin plan), calculadas al pedirlas",
+)
+async def get_alertas_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    perfil = await PortalDeportistaService.obtener_perfil(session, current_dep)
+    return await alertas_portal.calcular(session, current_dep, perfil)
 
 
 @router.get(
