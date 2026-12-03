@@ -85,6 +85,7 @@ pub fn run() {
             comandos::caja_registrar_egreso,
             comandos::caja_movimientos,
             comandos::caja_cierre_diario,
+            comandos::caja_cuadre_mensual,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar GymDesk");

@@ -1,4 +1,5 @@
 """GymDesk Escritorio: administración de estaciones (Jefe) y sincronización (estación)."""
+from datetime import date
 from typing import Annotated, List, Literal, Optional
 from uuid import UUID
 
@@ -12,7 +13,8 @@ from app.modules.sync.dependencias import Estacion, EstacionOperativa
 from app.modules.sync.estaciones import EstacionesService
 from app.modules.sync.pull import LIMITE_MAXIMO, LIMITE_POR_DEFECTO, PullService
 from app.modules.deportistas.schemas import MedicionCorporalResponse
-from app.modules.sync import caja, clientes, huellas, ingresos, membresias
+from app.modules.gastos.schemas import ReporteResultadoResponse
+from app.modules.sync import caja, clientes, huellas, ingresos, membresias, reportes
 from app.modules.sync.push import MANEJADORES, PushService
 from app.modules.sync.revisiones import (
     ListadoRevisionesResponse,
@@ -152,6 +154,16 @@ async def registrar_medicion_cliente(
     deportista_id: Annotated[UUID, Path()], data: clientes.RegistrarMedicionEstacionRequest, estacion: EstacionOperativa, session: Sesion,
 ):
     return await clientes.registrar_medicion(session, estacion, deportista_id, data)
+
+
+@sync_router.get(
+    "/reportes/resultado", response_model=ReporteResultadoResponse,
+    summary="Cuadre mensual desde la estación: ingresos menos gastos del periodo, igual que en la web. Exige conexión (E-35)",
+)
+async def cuadre_resultado(
+    estacion: EstacionOperativa, session: Sesion, desde: date = Query(...), hasta: date = Query(...), staff_id: UUID = Query(...),
+):
+    return await reportes.resultado(session, estacion, desde, hasta, staff_id)
 
 
 @sync_router.post(

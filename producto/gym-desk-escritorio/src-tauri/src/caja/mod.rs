@@ -19,6 +19,7 @@ use crate::reloj::{a_texto, fecha_negocio};
 use crate::sesion::UsuarioSesion;
 use crate::sync::outbox;
 
+pub mod cuadre;
 pub mod membresias;
 #[cfg(test)]
 mod pruebas;
@@ -32,7 +33,7 @@ pub const MAX_MONTO: i64 = 100_000_000;
 const MOTIVO_MINIMO: usize = 4;
 const MAX_ITEMS: usize = 50;
 /// Estados de la cola en los que una venta todavía no está en el servidor.
-const SIN_SUBIR: &str = "('pendiente','enviando','retenida','error')";
+pub(crate) const SIN_SUBIR: &str = "('pendiente','enviando','retenida','error')";
 
 /// Un medio es efectivo solo si se llama así; todo lo demás (Nequi, datáfono…) es "otro" (igual que la web).
 pub fn tipo_medio_de(metodo: &str) -> &'static str {

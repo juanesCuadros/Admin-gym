@@ -12,7 +12,7 @@ const conSigno = (n: number) => (n === 0 ? formatCOP(0) : `${n < 0 ? '−' : '+'
 
 /**
  * Cierre diario de esta estación (A3): el resumen de los turnos que se abrieron ese día, con lo que hay en la
- * estación aunque no haya red. El cuadre mensual, que exige conexión, llega con la fase 3B.
+ * estación aunque no haya red. El cuadre mensual está en CuadreMensualPanel.
  */
 export const CierreDiarioPanel: React.FC = () => {
   const [fecha, setFecha] = useState('');

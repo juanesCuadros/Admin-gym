@@ -763,3 +763,14 @@ pub fn caja_cierre_diario(estado: State<'_, EstadoApp>, fecha: Option<String>) -
         caja::cierre_diario(conn, dia)
     })
 }
+
+/// Cuadre mensual (E-35): el reporte del gimnasio con red y, siempre, lo de esta estación. Sin mes, el actual.
+#[tauri::command]
+pub async fn caja_cuadre_mensual(estado: State<'_, EstadoApp>, mes: Option<String>) -> Resultado<caja::cuadre::CuadreMensual> {
+    let (base, sesion, transporte, reloj) = (estado.base()?.clone(), estado.sesion.clone(), estado.transporte.clone(), estado.reloj.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        caja::cuadre::cuadre_mensual(&base, &sesion, transporte.as_ref(), reloj.as_ref(), mes.as_deref())
+    })
+    .await
+    .map_err(|_| error_interno())?
+}

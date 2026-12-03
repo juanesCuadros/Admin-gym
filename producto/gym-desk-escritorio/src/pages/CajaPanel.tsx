@@ -28,6 +28,7 @@ import { useEnvio } from '../hooks/useEnvio';
 import type { EstadoCaja, MovimientoCaja, NuevoItem, ProductoVenta, ResumenTurno, TipoLinea, VentaRegistrada } from '../types/caja.types';
 import type { ClienteEvaluado } from '../types/ingreso.types';
 import { CierreDiarioPanel } from './CierreDiarioPanel';
+import { CuadreMensualPanel } from './CuadreMensualPanel';
 
 const MOTIVO_MINIMO = 4;
 
@@ -106,7 +107,7 @@ export const CajaCerradaAviso: React.FC<{ estado: EstadoCaja; enLinea: boolean; 
 /** Módulo Caja: el turno (arqueo, egresos, movimientos, cierre) y el cierre diario. */
 export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
   const { estado, errorCarga, movimientos, cargar } = useCaja();
-  const [vista, setVista] = useState<'turno' | 'cierre'>('turno');
+  const [vista, setVista] = useState<'turno' | 'cierre' | 'mes'>('turno');
 
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220, borderRadius: 16, maxWidth: 980 }} />;
@@ -120,8 +121,13 @@ export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
         <button role="tab" aria-selected={vista === 'cierre'} className={vista === 'cierre' ? 'activa' : ''} onClick={() => setVista('cierre')}>
           Cierre diario
         </button>
+        <button role="tab" aria-selected={vista === 'mes'} className={vista === 'mes' ? 'activa' : ''} onClick={() => setVista('mes')}>
+          Cuadre del mes
+        </button>
       </div>
-      {vista === 'cierre' ? (
+      {vista === 'mes' ? (
+        <CuadreMensualPanel />
+      ) : vista === 'cierre' ? (
         <CierreDiarioPanel />
       ) : estado.turno ? (
         <TurnoAbierto turno={estado.turno} movimientos={movimientos} onCambio={cargar} />

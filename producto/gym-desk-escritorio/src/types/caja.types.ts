@@ -211,3 +211,24 @@ export interface CierreDiario {
   turnos_abiertos: number;
   sin_subir: number;
 }
+
+/** Ingresos menos gastos del gimnasio en el periodo, tal como lo da el servidor (mismo reporte de la web). */
+export interface ResultadoServidor {
+  desde: string;
+  hasta: string;
+  ingresos: number | string;
+  gastos: number | string;
+  resultado: number | string;
+  gastos_por_categoria: Record<string, number | string>;
+}
+
+/** Cuadre mensual (E-35): el del gimnasio con red y, siempre, lo de esta estación. */
+export interface CuadreMensual {
+  /** AAAA-MM */
+  mes: string;
+  desde: string;
+  hasta: string;
+  servidor: ResultadoServidor | null;
+  aviso: string | null;
+  estacion: { turnos: number; totales: TotalesCaja; sin_subir: number };
+}

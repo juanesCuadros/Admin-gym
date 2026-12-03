@@ -1,5 +1,6 @@
 import type {
   CierreDiario,
+  CuadreMensual,
   CobroMembresiaRegistrado,
   EgresoRegistrado,
   NuevoCobroMembresia,
@@ -28,4 +29,6 @@ export const cajaService = {
   cobrarMembresia: (cobro: NuevoCobroMembresia) => invocar<CobroMembresiaRegistrado>('caja_cobrar_membresia', { cobro }),
   movimientos: (turnoId?: string) => invocar<MovimientoCaja[]>('caja_movimientos', { turnoId: turnoId ?? null }),
   cierreDiario: (fecha?: string) => invocar<CierreDiario>('caja_cierre_diario', { fecha: fecha ?? null }),
+  /** Cuadre del mes (AAAA-MM). El del gimnasio exige conexión; el de la estación sale siempre. */
+  cuadreMensual: (mes?: string) => invocar<CuadreMensual>('caja_cuadre_mensual', { mes: mes ?? null }),
 };
