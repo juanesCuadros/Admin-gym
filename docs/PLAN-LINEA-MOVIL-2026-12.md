@@ -238,6 +238,7 @@ Si la web va a mostrar las mismas alertas en el portal, conviene un solo cálcul
 |---|---|---|---|
 | 110 | `110_sesiones_portal.sql` | Tabla `platform.sesiones_deportista` (`id, gimnasio_id, cuenta_app_id, refresh_hash UNIQUE, familia_id, expira_en, rotado_en, revocado_en, created_at`) con `ENABLE` y `FORCE RLS` más la política `tenant_isolation`. Función `platform.gimnasio_id_por_refresh_deportista(text)` SECURITY DEFINER, que solo devuelve el id, con `REVOKE` de PUBLIC y `GRANT` a `gymos_platform`. Idempotente | Si se aprueba la pregunta 5 |
 | 111 | `111_foto_socio.sql` | Separa la foto que sube el socio de la que toma recepción. Puede ser una columna `origen` o una tabla aparte; se decide en la pregunta 2 | Solo si la respuesta es "separar" |
+| 112 | `112_intentos_portal_sin_gimnasio.sql` | (Agregada en la fase 2.) Funciones SECURITY DEFINER para registrar y contar intentos de login sin gimnasio, para que un correo que no existe se bloquee igual que uno que sí | Arreglo 1 |
 | — | 082 (de `feat/qr-firmado`) | Ya existe. No es de esta línea | — |
 | — | Llaves de pago | Rango de la web | A acordar con web |
 
