@@ -3,7 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActualizarPerfilPayload,
   authApi,
+  esErrorDeRed,
   extractApiError,
+  registrarFinDeSesion,
   FotoPerfilResponse,
   PerfilDeportistaResponse,
   RegistrarMedicionPayload,
@@ -58,6 +60,8 @@ interface AuthContextValue {
 }
 
 const STORAGE_USER_KEY = '@gymos_user_profile';
+// Último perfil recibido: con él la app abre sin señal (por ejemplo, para mostrar el QR en la puerta).
+const STORAGE_PERFIL_KEY = '@gymdesk_ultimo_perfil';
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -89,34 +93,64 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const guardarPerfil = async (p: PerfilDeportistaResponse) => {
+    setPerfil(p);
+    await AsyncStorage.setItem(STORAGE_PERFIL_KEY, JSON.stringify(p)).catch(() => {});
+  };
+
+  const limpiarEstadoLocal = async () => {
+    await AsyncStorage.multiRemove([STORAGE_USER_KEY, STORAGE_PERFIL_KEY]).catch(() => {});
+    await resetTheme();
+    setUser(null);
+    setPerfil(null);
+    setAvatarDataUrl(null);
+    setSavedEmail('');
+    setSetupToken('');
+    setInfoMessage(null);
+    setFlowState('prelogin');
+  };
+
+  // El servidor rechazó el refresh (sesión vencida, revocada o socio desactivado): se vuelve a entrar.
+  useEffect(() => {
+    registrarFinDeSesion(() => {
+      limpiarEstadoLocal();
+      setErrorMessage('Tu sesión terminó. Vuelve a ingresar con tu contraseña.');
+    });
+    return () => registrarFinDeSesion(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const checkActiveSession = async () => {
       try {
-        const token = await authApi.obtenerToken();
+        const haySesion = await authApi.haySesionGuardada();
         const savedUser = await AsyncStorage.getItem(STORAGE_USER_KEY);
-        if (token && savedUser) {
-          const parsedUser: UserProfile = JSON.parse(savedUser);
-          setUser(parsedUser);
+        if (haySesion && savedUser) {
+          setUser(JSON.parse(savedUser) as UserProfile);
+          const perfilGuardado = await AsyncStorage.getItem(STORAGE_PERFIL_KEY);
+          if (perfilGuardado) setPerfil(JSON.parse(perfilGuardado) as PerfilDeportistaResponse);
+          // Entra de una con lo guardado; el perfil se actualiza cuando haya señal.
+          setFlowState('authenticated');
           try {
             const p = await authApi.obtenerPerfil();
-            setPerfil(p);
+            await guardarPerfil(p);
             await cargarFotoSiExiste(p.tiene_foto);
-          } catch {
-            await authApi.eliminarSesion();
-            await AsyncStorage.removeItem(STORAGE_USER_KEY);
-            setUser(null);
-            setFlowState('prelogin');
-            return;
+          } catch (err) {
+            // Sin señal se sigue con lo guardado. Un rechazo del servidor ya cerró la sesión (interceptor).
+            if (!esErrorDeRed(err) && !perfilGuardado) {
+              await limpiarEstadoLocal();
+            }
           }
-          setFlowState('authenticated');
         }
-      } catch (e) {
-        console.warn('[AuthContext] Error restaurando sesión:', e);
+      } catch {
+        // Datos guardados ilegibles: se pide entrar de nuevo.
+        await limpiarEstadoLocal();
       } finally {
         setIsBooting(false);
       }
     };
     checkActiveSession();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const clearError = () => setErrorMessage(null);
@@ -192,7 +226,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setErrorMessage(null);
     try {
       const res = await authApi.establecerPassword(setupToken, password, confirmacion);
-      await authApi.guardarSesion(res.access_token);
+      await authApi.guardarSesion(res);
       await aplicarTemaDelGimnasio();
 
       const profile: UserProfile = {
@@ -208,7 +242,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSetupToken('');
 
       const p = await authApi.obtenerPerfil();
-      setPerfil(p);
+      await guardarPerfil(p);
       await cargarFotoSiExiste(p.tiene_foto);
 
       if (esPrimerIngreso) {
@@ -227,7 +261,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const actualizarDatosPerfil = async (payload: ActualizarPerfilPayload): Promise<PerfilDeportistaResponse> => {
     const updated = await authApi.actualizarPerfil(payload);
-    setPerfil(updated);
+    await guardarPerfil(updated);
     if (user) {
       const updatedUser: UserProfile = { ...user, nombre: updated.nombre };
       setUser(updatedUser);
@@ -270,7 +304,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authApi.registrarMedicion(payload);
       const updated = await authApi.obtenerPerfil();
-      setPerfil(updated);
+      await guardarPerfil(updated);
       setFlowState('authenticated');
       return true;
     } catch (err: any) {
@@ -292,7 +326,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setErrorMessage(null);
     try {
       const res = await authApi.login(savedEmail, password);
-      await authApi.guardarSesion(res.access_token);
+      await authApi.guardarSesion(res);
       await aplicarTemaDelGimnasio();
 
       const profile: UserProfile = {
@@ -307,7 +341,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(profile);
 
       const p = await authApi.obtenerPerfil();
-      setPerfil(p);
+      await guardarPerfil(p);
       await cargarFotoSiExiste(p.tiene_foto);
       setFlowState('authenticated');
       return true;
@@ -322,7 +356,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const recargarPerfil = async () => {
     try {
       const p = await authApi.obtenerPerfil();
-      setPerfil(p);
+      await guardarPerfil(p);
       await cargarFotoSiExiste(p.tiene_foto);
     } catch (e) {
       console.warn('[AuthContext] Error recargando perfil:', e);
@@ -330,17 +364,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const cerrarSesion = async () => {
-    await authApi.eliminarSesion();
-    await AsyncStorage.removeItem(STORAGE_USER_KEY);
-    await resetTheme();
-    setUser(null);
-    setPerfil(null);
-    setAvatarDataUrl(null);
-    setSavedEmail('');
-    setSetupToken('');
-    setInfoMessage(null);
+    await authApi.cerrarSesion();
+    await limpiarEstadoLocal();
     setErrorMessage(null);
-    setFlowState('prelogin');
   };
 
   const volverAPreLogin = () => {

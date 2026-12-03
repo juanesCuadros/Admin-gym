@@ -1,9 +1,7 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const STORAGE_TOKEN_KEY = '@gymos_jwt_token';
+import { almacenSesion } from './sesion';
 
 // URL base adaptable para Túnel Expo (iPhone/Android físico sin bloqueo de firewall), LAN, Web y emuladores
 const getApiBaseUrl = (): string => {
@@ -48,16 +46,70 @@ export const apiClient: AxiosInstance = axios.create({
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     try {
-      const token = await AsyncStorage.getItem(STORAGE_TOKEN_KEY);
+      const token = await almacenSesion.obtenerAccess();
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
       }
-    } catch (e) {
-      console.warn('[apiClient] Error leyendo credenciales:', e);
+    } catch {
+      // Sin token la petición sale sin él y el servidor responde 401.
     }
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+// Sesión de 30 días que se renueva sola: con un 401, la app usa el refresh una vez y repite la petición.
+// Solo si el servidor rechaza el refresh (401/403) se cierra la sesión; sin señal, la sesión sigue.
+let renovando: Promise<string | null> | null = null;
+let alTerminarSesion: (() => void) | null = null;
+
+export const registrarFinDeSesion = (fn: (() => void) | null) => {
+  alTerminarSesion = fn;
+};
+
+export const esErrorDeRed = (err: any): boolean => !!err && !err.response;
+
+const renovarAccess = async (): Promise<string | null> => {
+  const refresh = await almacenSesion.obtenerRefresh();
+  if (!refresh) {
+    await almacenSesion.borrar();
+    alTerminarSesion?.();
+    return null;
+  }
+  try {
+    const r = await axios.post<{ access_token: string; refresh_token: string }>(
+      `${apiClient.defaults.baseURL}/portal/auth/refresh`,
+      { refresh_token: refresh },
+      { timeout: 15000 }
+    );
+    await almacenSesion.guardar(r.data.access_token, r.data.refresh_token);
+    return r.data.access_token;
+  } catch (err: any) {
+    const st = err?.response?.status;
+    if (st === 401 || st === 403) {
+      await almacenSesion.borrar();
+      alTerminarSesion?.();
+    }
+    return null;
+  }
+};
+
+apiClient.interceptors.response.use(
+  (r) => r,
+  async (error) => {
+    const cfg = error?.config as (InternalAxiosRequestConfig & { _reintentado?: boolean }) | undefined;
+    const esAuth = String(cfg?.url || '').includes('/portal/auth/');
+    if (error?.response?.status === 401 && cfg && !cfg._reintentado && !esAuth) {
+      cfg._reintentado = true;
+      renovando = renovando ?? renovarAccess().finally(() => (renovando = null));
+      const nuevo = await renovando;
+      if (nuevo) {
+        cfg.headers.Authorization = `Bearer ${nuevo}`;
+        return apiClient(cfg);
+      }
+    }
+    return Promise.reject(error);
+  }
 );
 
 export const extractApiError = (err: any, fallback: string): string => {
@@ -114,6 +166,7 @@ export interface DeportistaAuthDto {
 
 export interface LoginResponse {
   access_token: string;
+  refresh_token?: string | null;
   deportista: DeportistaAuthDto;
 }
 
@@ -300,13 +353,22 @@ export const authApi = {
     const res = await apiClient.post<MedicionPortalItem>('/portal/mediciones', payload);
     return res.data;
   },
-  guardarSesion: async (token: string): Promise<void> => {
-    await AsyncStorage.setItem(STORAGE_TOKEN_KEY, token);
+  guardarSesion: async (res: LoginResponse): Promise<void> => {
+    await almacenSesion.guardar(res.access_token, res.refresh_token);
   },
-  eliminarSesion: async (): Promise<void> => {
-    await AsyncStorage.removeItem(STORAGE_TOKEN_KEY);
+  // Cierra la sesión de este celular en el servidor (si hay señal) y borra los tokens.
+  cerrarSesion: async (): Promise<void> => {
+    const refresh = await almacenSesion.obtenerRefresh();
+    if (refresh) {
+      try {
+        await apiClient.post('/portal/auth/logout', { refresh_token: refresh });
+      } catch {
+        // Sin señal se borra igual en el celular.
+      }
+    }
+    await almacenSesion.borrar();
   },
-  obtenerToken: async (): Promise<string | null> => {
-    return AsyncStorage.getItem(STORAGE_TOKEN_KEY);
+  haySesionGuardada: async (): Promise<boolean> => {
+    return !!(await almacenSesion.obtenerAccess()) || (await almacenSesion.hayRefresh());
   },
 };
