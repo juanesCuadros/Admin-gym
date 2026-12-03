@@ -87,6 +87,13 @@ impl EstadoApp {
                     let _ = gestor.revalidar(&conn, reloj.ahora());
                 }
                 let sin_conexion = matches!(&resultado, Err(e) if e.es_sin_conexion());
+                // Estar sin red es normal; cualquier otro fallo del ciclo queda en el registro.
+                if let Err(e) = &resultado {
+                    if !sin_conexion {
+                        let app = e.a_error_app();
+                        crate::registro::error("sincronizacion", &app.codigo, &app.mensaje);
+                    }
+                }
                 sync.en_linea.store(!sin_conexion, Ordering::SeqCst);
                 let exito = resultado.is_ok();
                 *sync.ultimo_error.lock().unwrap_or_else(|e| e.into_inner()) = resultado.err().map(|e| e.a_error_app());
@@ -505,7 +512,7 @@ fn abrir_puerta_si_corresponde(estado: &EstadoApp, resultado: &ResultadoIngreso)
         if cfg.tipo != "ninguna" {
             std::thread::spawn(move || {
                 if let Err(e) = crate::puerta::abrir(&cfg) {
-                    eprintln!("[puerta] {}", e.mensaje);
+                    crate::registro::error("puerta", &e.codigo, &e.mensaje);
                 }
             });
         }
@@ -773,4 +780,41 @@ pub async fn caja_cuadre_mensual(estado: State<'_, EstadoApp>, mes: Option<Strin
     })
     .await
     .map_err(|_| error_interno())?
+}
+
+/// Un error de la interfaz (React) al registro de la estación. Nunca falla: si no se puede anotar, se ignora.
+#[tauri::command]
+pub fn registrar_error_interfaz(codigo: String, mensaje: String) {
+    let codigo: String = codigo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(60).collect();
+    crate::registro::error("interfaz", if codigo.is_empty() { "ERROR_INTERFAZ" } else { &codigo }, &mensaje);
+}
+
+#[derive(Serialize)]
+pub struct Diagnostico {
+    pub version_app: &'static str,
+    pub estacion: Option<String>,
+    pub cola: Option<outbox::ConteosCola>,
+    /// Últimas líneas del registro de errores (sin datos personales).
+    pub registro: Vec<String>,
+    pub carpeta_registro: Option<String>,
+}
+
+/// Para "Copiar diagnóstico": lo que soporte necesita para entender un problema, sin datos personales.
+#[tauri::command]
+pub fn diagnostico(estado: State<'_, EstadoApp>) -> Diagnostico {
+    let (estacion, cola) = match estado.base() {
+        Ok(base) => {
+            let conn = base.lock().unwrap_or_else(|e| e.into_inner());
+            let nombre = conn.query_row("SELECT estacion_nombre FROM estacion WHERE id = 1", [], |f| f.get(0)).ok().flatten();
+            (nombre, outbox::conteos(&conn).ok())
+        }
+        Err(_) => (None, None),
+    };
+    Diagnostico {
+        version_app: env!("CARGO_PKG_VERSION"),
+        estacion,
+        cola,
+        registro: crate::registro::ultimas_lineas(200),
+        carpeta_registro: crate::registro::carpeta().map(|c| c.display().to_string()),
+    }
 }

@@ -33,14 +33,14 @@ impl std::error::Error for ErrorApp {}
 impl From<rusqlite::Error> for ErrorApp {
     fn from(e: rusqlite::Error) -> Self {
         // El detalle técnico va al registro, no a la pantalla.
-        eprintln!("[base local] {e}");
+        crate::registro::error("base", "ERROR_BASE_LOCAL", &e.to_string());
         ErrorApp::nuevo("ERROR_BASE_LOCAL", "No se pudo leer o guardar en la base local de esta estación.")
     }
 }
 
 impl From<std::io::Error> for ErrorApp {
     fn from(e: std::io::Error) -> Self {
-        eprintln!("[archivos] {e}");
+        crate::registro::error("archivos", "ERROR_ARCHIVOS", &e.to_string());
         ErrorApp::nuevo("ERROR_ARCHIVOS", "No se pudo leer o escribir en la carpeta de datos de GymDesk.")
     }
 }

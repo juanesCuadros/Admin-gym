@@ -56,7 +56,7 @@ fn instante_normalizado(v: &Value, campo: &str) -> Option<String> {
 }
 
 fn respuesta_invalida(que: &str) -> ErrorApp {
-    eprintln!("[descarga] respuesta inesperada del servidor: falta {que}");
+    crate::registro::error("red", "RESPUESTA_INVALIDA", &format!("la descarga no trae {que}"));
     ErrorApp::nuevo("RESPUESTA_INVALIDA", "El servidor respondió algo que esta versión de GymDesk no entiende. Actualiza la aplicación.")
 }
 

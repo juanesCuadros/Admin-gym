@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { CheckCircle2, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
 import { useToast } from '@web/contexts/ToastContext';
@@ -137,6 +137,31 @@ export const PendientesPanel: React.FC<{ estacion: EstadoEstacion; onCerrar: () 
             }}
           >
             {historial ? 'Ver solo pendientes' : 'Ver historial'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={<ClipboardCopy size={15} />}
+            isLoading={ocupado === 'diagnostico'}
+            onClick={() =>
+              void accion(
+                'diagnostico',
+                async () => {
+                  const d = await estacionService.diagnostico();
+                  const texto = [
+                    `GymDesk ${d.version_app} · estación ${d.estacion ?? 'sin nombre'}`,
+                    d.cola ? `Cola: ${d.cola.por_enviar} por subir, ${d.cola.con_error} con error, ${d.cola.por_revisar} por revisar` : '',
+                    d.carpeta_registro ? `Registro: ${d.carpeta_registro}` : '',
+                    '',
+                    ...d.registro,
+                  ].join('\n');
+                  await navigator.clipboard.writeText(texto);
+                },
+                'Diagnóstico copiado: pégalo en el mensaje a soporte',
+              )
+            }
+          >
+            Copiar diagnóstico
           </Button>
           <Button variant="ghost" size="sm" leftIcon={<X size={15} />} onClick={onCerrar}>
             Cerrar

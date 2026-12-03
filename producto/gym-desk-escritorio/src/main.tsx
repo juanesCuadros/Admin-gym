@@ -10,6 +10,7 @@ import './estilos/escritorio.css'
 import './estilos/pantalla-tv.css'
 import App from './App'
 import { PantallaBienvenida } from './pages/PantallaBienvenida'
+import { vigilarErroresDeInterfaz } from './utils/registroErrores'
 
 // La segunda ventana (TV de recepción) solo muestra la bienvenida; no abre sesión ni sincroniza.
 let esPantallaTv = false
@@ -18,6 +19,8 @@ try {
 } catch {
   esPantallaTv = false
 }
+
+if (!esPantallaTv) vigilarErroresDeInterfaz()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

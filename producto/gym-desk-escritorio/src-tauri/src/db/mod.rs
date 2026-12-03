@@ -25,7 +25,7 @@ pub fn abrir(ruta: &Path, clave: &ClaveBase, ahora: DateTime<Utc>) -> Resultado<
 
     // SQLCipher no valida la clave hasta la primera lectura.
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |f| f.get::<_, i64>(0)).map_err(|e| {
-        eprintln!("[base local] no abre con la clave de la estación: {e}");
+        crate::registro::error("base", "BASE_LOCAL_NO_ABRE", &e.to_string());
         ErrorApp::nuevo(
             "BASE_LOCAL_NO_ABRE",
             "La base local de esta estación no se pudo abrir con su clave de cifrado. Contacta a soporte antes de reinstalar.",

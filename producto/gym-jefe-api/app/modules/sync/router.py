@@ -14,7 +14,7 @@ from app.modules.sync.estaciones import EstacionesService
 from app.modules.sync.pull import LIMITE_MAXIMO, LIMITE_POR_DEFECTO, PullService
 from app.modules.deportistas.schemas import MedicionCorporalResponse
 from app.modules.gastos.schemas import ReporteResultadoResponse
-from app.modules.sync import caja, clientes, huellas, ingresos, membresias, reportes
+from app.modules.sync import caja, clientes, errores, huellas, ingresos, membresias, reportes
 from app.modules.sync.push import MANEJADORES, PushService
 from app.modules.sync.revisiones import (
     ListadoRevisionesResponse,
@@ -208,3 +208,22 @@ async def revisar(
 )
 async def destinos_revision(revision_id: Annotated[UUID, Path()], jefe: Jefe, session: Sesion):
     return await RevisionesService.destinos(session, jefe.gimnasio_id, revision_id)
+
+
+# =============================================================================
+# Registro de errores de las estaciones (fase 6)
+# =============================================================================
+@sync_router.post(
+    "/errores", response_model=errores.SubirErroresResponse,
+    summary="La estación sube, agrupados, sus errores técnicos (sin datos personales). Se acepta aunque el gimnasio esté bloqueado",
+)
+async def subir_errores(data: errores.SubirErroresRequest, estacion: Estacion, session: Sesion):
+    return await errores.subir(session, estacion, data)
+
+
+@estaciones_router.get(
+    "/{estacion_id}/errores", response_model=List[errores.ErrorEstacionDto],
+    summary="Últimos errores técnicos que reportó una estación (para soporte). Solo el Jefe",
+)
+async def errores_estacion(estacion_id: Annotated[UUID, Path()], jefe: Jefe, session: Sesion):
+    return await errores.listar(session, jefe.gimnasio_id, estacion_id)

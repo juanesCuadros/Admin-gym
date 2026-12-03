@@ -13,7 +13,7 @@ pub const DIGITOS_PIN: usize = 4;
 pub fn generar_hash(secreto: &str) -> Resultado<String> {
     let sal = SaltString::generate(&mut OsRng);
     Argon2::default().hash_password(secreto.as_bytes(), &sal).map(|h| h.to_string()).map_err(|e| {
-        eprintln!("[credenciales] {e}");
+        crate::registro::error("sesion", "CREDENCIALES", &e.to_string());
         ErrorApp::nuevo("ERROR_CREDENCIALES", "No se pudo guardar la credencial. Intenta de nuevo.")
     })
 }

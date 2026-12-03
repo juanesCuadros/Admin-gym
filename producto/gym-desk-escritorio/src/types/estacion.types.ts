@@ -70,3 +70,12 @@ export interface PaginaCola {
   items: ItemCola[];
   total: number;
 }
+
+export interface Diagnostico {
+  version_app: string;
+  estacion: string | null;
+  cola: ConteosCola | null;
+  /** Últimas líneas del registro de errores (sin datos personales). */
+  registro: string[];
+  carpeta_registro: string | null;
+}

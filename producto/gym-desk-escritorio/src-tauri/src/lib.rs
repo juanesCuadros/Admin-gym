@@ -8,6 +8,7 @@ pub mod db;
 pub mod error;
 pub mod huella;
 pub mod puerta;
+pub mod registro;
 pub mod reloj;
 pub mod sesion;
 pub mod sync;
@@ -30,10 +31,14 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .map_err(|e| {
-                    eprintln!("[arranque] carpeta de datos: {e}");
+                    registro::error("arranque", "ERROR_ARCHIVOS", &format!("carpeta de datos: {e}"));
                     error::ErrorApp::nuevo("ERROR_ARCHIVOS", "No se encontró la carpeta de datos de GymDesk en este equipo.")
                 })
-                .and_then(|dir| db::preparar(&dir, &db::clave::ProtectorDpapi, reloj.ahora()));
+                .and_then(|dir| {
+                    // El registro va primero: así queda anotado hasta un fallo al abrir la base.
+                    registro::iniciar(&dir);
+                    db::preparar(&dir, &db::clave::ProtectorDpapi, reloj.ahora())
+                });
             let estado = EstadoApp::nuevo(base, reloj, Arc::new(TransporteHttp::nuevo()));
             // Sincroniza desde que abre y mientras esté abierta.
             let _ = estado.iniciar_motor();
@@ -86,6 +91,8 @@ pub fn run() {
             comandos::caja_movimientos,
             comandos::caja_cierre_diario,
             comandos::caja_cuadre_mensual,
+            comandos::registrar_error_interfaz,
+            comandos::diagnostico,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar GymDesk");
