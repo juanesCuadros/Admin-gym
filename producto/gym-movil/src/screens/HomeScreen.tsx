@@ -13,12 +13,14 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { BottomTabBar, MainTabKey } from '../components/BottomTabBar';
 import { ProfileEditModal } from '../components/ProfileEditModal';
+import { fechaLarga } from '../utils/formato';
 
 interface HomeScreenProps {
   onSelectTab: (tab: MainTabKey) => void;
+  onAbrirPagos: () => void;
 }
 
-export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab }) => {
+export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab, onAbrirPagos }) => {
   const { user, perfil, avatarDataUrl, cerrarSesion } = useAuth();
   const { colors, theme } = useTheme();
   const [editProfileOpen, setEditProfileOpen] = useState(false);
@@ -119,7 +121,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab }) => {
           </View>
         </View>
 
-        <View
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={onAbrirPagos}
           style={[
             styles.membershipCard,
             { backgroundColor: colors.surface, borderColor: colors.primary },
@@ -147,12 +151,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab }) => {
               <Ionicons name="calendar-outline" size={16} color={colors.textSecondary} />
               <Text style={[styles.detailText, { color: colors.textSecondary }]}>
                 {membresia
-                  ? `Vence: ${membresia.fecha_vencimiento} (${membresia.dias_restantes} días)`
+                  ? `Vence el ${fechaLarga(membresia.fecha_vencimiento)} (${membresia.dias_restantes} días)`
                   : 'Acércate a recepción para activar tu plan'}
               </Text>
             </View>
           </View>
-        </View>
+          <View style={styles.membershipLink}>
+            <Text style={[styles.membershipLinkText, { color: colors.primary }]}>Ver mis pagos y cómo pagar</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          </View>
+        </TouchableOpacity>
 
         <TouchableOpacity
           activeOpacity={0.85}
@@ -313,6 +321,8 @@ const styles = StyleSheet.create({
   membershipDetails: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   detailItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   detailText: { fontSize: 13, fontWeight: '500' },
+  membershipLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 12 },
+  membershipLinkText: { fontSize: 13, fontWeight: '700' },
   qrButton: {
     flexDirection: 'row',
     alignItems: 'center',

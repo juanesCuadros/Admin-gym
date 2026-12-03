@@ -15,11 +15,15 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { MeasurementsScreen } from './src/screens/MeasurementsScreen';
 import { AttendanceScreen } from './src/screens/AttendanceScreen';
 import { QrScreen } from './src/screens/QrScreen';
+import { PagosScreen } from './src/screens/PagosScreen';
+
+// Pantallas de la barra inferior más las que se abren desde Inicio (con botón de volver).
+type Pantalla = MainTabKey | 'pagos';
 
 const RootNavigator: React.FC = () => {
   const { flowState, isBooting } = useAuth();
   const { colors, isLoadingTheme } = useTheme();
-  const [activeTab, setActiveTab] = useState<MainTabKey>('inicio');
+  const [activeTab, setActiveTab] = useState<Pantalla>('inicio');
 
   useEffect(() => {
     if (flowState !== 'authenticated') {
@@ -45,9 +49,10 @@ const RootNavigator: React.FC = () => {
       {flowState === 'onboarding_measurements' && <OnboardingMeasurementsScreen />}
       {flowState === 'login' && <LoginScreen />}
       {flowState === 'authenticated' && activeTab === 'inicio' && (
-        <HomeScreen onSelectTab={setActiveTab} />
+        <HomeScreen onSelectTab={setActiveTab} onAbrirPagos={() => setActiveTab('pagos')} />
       )}
       {flowState === 'authenticated' && activeTab === 'qr' && <QrScreen onSelectTab={setActiveTab} />}
+      {flowState === 'authenticated' && activeTab === 'pagos' && <PagosScreen onVolver={() => setActiveTab('inicio')} />}
       {flowState === 'authenticated' && activeTab === 'mediciones' && (
         <MeasurementsScreen onSelectTab={setActiveTab} />
       )}
