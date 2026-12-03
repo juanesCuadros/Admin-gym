@@ -1098,7 +1098,7 @@ class PortalDeportistaService:
         res_foto = await session.execute(
             text("""
                 SELECT EXISTS (
-                    SELECT 1 FROM platform.deportista_fotos
+                    SELECT 1 FROM platform.socio_fotos
                     WHERE deportista_id = :dep_id AND gimnasio_id = :gym_id
                 )
             """),
@@ -1129,6 +1129,8 @@ class PortalDeportistaService:
             version=row["version"],
         )
 
+    # La foto del socio (migración 111) es aparte de la que toma recepción (E-41, deportista_fotos),
+    # que solo cambia el personal. Decisión 2 de Juan.
     @classmethod
     async def obtener_foto_perfil(
         cls,
@@ -1138,7 +1140,7 @@ class PortalDeportistaService:
         res = await session.execute(
             text("""
                 SELECT contenido, media_type
-                FROM platform.deportista_fotos
+                FROM platform.socio_fotos
                 WHERE deportista_id = :dep_id AND gimnasio_id = :gym_id
             """),
             {"dep_id": dep.deportista_id, "gym_id": dep.gimnasio_id},
@@ -1169,15 +1171,11 @@ class PortalDeportistaService:
 
         await session.execute(
             text("""
-                INSERT INTO platform.deportista_fotos (
-                    deportista_id, gimnasio_id, contenido, media_type, subida_por, updated_at
-                ) VALUES (
-                    :dep_id, :gym_id, :contenido, :media_type, NULL, now()
-                )
+                INSERT INTO platform.socio_fotos (deportista_id, gimnasio_id, contenido, media_type, updated_at)
+                VALUES (:dep_id, :gym_id, :contenido, :media_type, now())
                 ON CONFLICT (deportista_id) DO UPDATE
                   SET contenido = EXCLUDED.contenido,
                       media_type = EXCLUDED.media_type,
-                      subida_por = NULL,
                       updated_at = now()
             """),
             {
@@ -1217,13 +1215,24 @@ class PortalDeportistaService:
         session: AsyncSession,
         dep: AuthenticatedDeportista,
     ) -> FotoPerfilResponse:
-        await session.execute(
+        res = await session.execute(
             text("""
-                DELETE FROM platform.deportista_fotos
+                DELETE FROM platform.socio_fotos
                 WHERE deportista_id = :dep_id AND gimnasio_id = :gym_id
             """),
             {"dep_id": dep.deportista_id, "gym_id": dep.gimnasio_id},
         )
+        if res.rowcount:
+            await AuditService.registrar(
+                session=session,
+                gimnasio_id=dep.gimnasio_id,
+                actor_id=None,
+                actor_nombre=f"Deportista: {dep.nombre}",
+                accion="ELIMINAR_FOTO_PERFIL_PORTAL",
+                entidad="deportistas",
+                entidad_id=str(dep.deportista_id),
+                detalle={"origen": "app_movil_portal"},
+            )
         return FotoPerfilResponse(tiene_foto=False, data_url=None, media_type=None, bytes_size=0)
 
     @classmethod
