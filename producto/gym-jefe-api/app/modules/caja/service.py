@@ -13,6 +13,8 @@ from zoneinfo import ZoneInfo
 from app.core.audit import AuditService
 from app.core.timezone import get_local_day_range_utc, now_local, today_local
 from app.modules.caja.reglas import calcular_vencimiento_renovacion_c2
+from app.modules.facturacion.mapeo import NoFacturable
+from app.modules.facturacion.service import FacturacionService, no_facturable_a_http
 from app.modules.caja.schemas import (
     MedioPagoDto,
     ListadoTurnosResponse,
@@ -801,6 +803,24 @@ class CajaService:
             "pase_clase": int(clase) if clase is not None else None,
         }
 
+    @staticmethod
+    async def _factura_del_cobro(
+        session: AsyncSession, gym_id: UUID, staff_id: UUID, staff_nombre: str, solicitud, clave: str,
+        venta_id: Optional[UUID] = None, pago_membresia_id: Optional[UUID] = None,
+    ):
+        """Factura electrónica pedida por el cliente: en la misma transacción del cobro. Si no se puede, no se cobra."""
+        if solicitud is None:
+            return None
+        try:
+            return await FacturacionService.crear_para_cobro(
+                session, gym_id, venta_id=venta_id, pago_membresia_id=pago_membresia_id,
+                cliente=solicitud.cliente.model_dump(mode="json") if solicitud.cliente else None,
+                staff_id=staff_id, staff_nombre=staff_nombre, idempotency_key=None,
+            )
+        except NoFacturable as exc:
+            raise no_facturable_a_http(exc)
+
+
     @classmethod
     async def registrar_venta(
         cls,
@@ -1056,7 +1076,12 @@ class CajaService:
                 motivo_descuento=it["motivo_descuento"]
             ))
 
+        factura = await cls._factura_del_cobro(
+            session, gym_id, staff_id, staff_nombre, data.factura, clean_key, venta_id=venta_id
+        )
+
         return VentaResponseDto(
+            factura=factura,
             id=venta_id,
             turno_id=turno_id,
             deportista_id=data.deportista_id,
@@ -1519,7 +1544,12 @@ class CajaService:
 
         await cls._guardar_medios(session, gym_id, data.pagos, pago_membresia_id=pago_id)
 
+        factura = await cls._factura_del_cobro(
+            session, gym_id, staff_id, staff_nombre, data.factura, clean_key, pago_membresia_id=pago_id
+        )
+
         return PagoMembresiaResponseDto(
+            factura=factura,
             id=pago_id,
             turno_id=turno_id,
             membresia_id=data.membresia_id,
@@ -2337,7 +2367,9 @@ class CajaService:
         if v["tipo_medio"] == "efectivo" and v["valor_recibido"] is not None:
             cambio = Decimal(str(v["valor_recibido"])) - Decimal(str(v["total"]))
 
+        factura_previa = await FacturacionService.resumen_de_cobro(session, gym_id, venta_id=v["id"])
         return VentaResponseDto(
+            factura=factura_previa,
             id=v["id"],
             turno_id=v["turno_id"],
             deportista_id=v["deportista_id"],
@@ -2375,7 +2407,9 @@ class CajaService:
         if not p:
             return None
 
+        factura_previa = await FacturacionService.resumen_de_cobro(session, gym_id, pago_membresia_id=p["id"])
         return PagoMembresiaResponseDto(
+            factura=factura_previa,
             id=p["id"],
             turno_id=p["turno_id"],
             membresia_id=p["membresia_id"],
