@@ -11,7 +11,6 @@ import { SetPasswordScreen } from './src/screens/SetPasswordScreen';
 import { OnboardingPersonalScreen } from './src/screens/OnboardingPersonalScreen';
 import { OnboardingMeasurementsScreen } from './src/screens/OnboardingMeasurementsScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
-import { ServiceNotAvailableScreen } from './src/screens/ServiceNotAvailableScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MeasurementsScreen } from './src/screens/MeasurementsScreen';
 import { AttendanceScreen } from './src/screens/AttendanceScreen';
@@ -44,7 +43,6 @@ const RootNavigator: React.FC = () => {
       {flowState === 'onboarding_personal' && <OnboardingPersonalScreen />}
       {flowState === 'onboarding_measurements' && <OnboardingMeasurementsScreen />}
       {flowState === 'login' && <LoginScreen />}
-      {flowState === 'service_unavailable' && <ServiceNotAvailableScreen />}
       {flowState === 'authenticated' && activeTab === 'inicio' && (
         <HomeScreen onSelectTab={setActiveTab} />
       )}

@@ -15,14 +15,14 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 
 export const PreLoginScreen: React.FC = () => {
-  const { resolverCorreo, isLoading, errorMessage, clearError } = useAuth();
+  const { ingresarCorreo, isLoading, errorMessage, clearError } = useAuth();
   const { colors } = useTheme();
 
   const [email, setEmail] = useState('');
 
-  const handleContinue = async () => {
+  const handleContinue = () => {
     if (!email.trim()) return;
-    await resolverCorreo(email.trim());
+    ingresarCorreo(email.trim());
   };
 
   return (
@@ -35,7 +35,7 @@ export const PreLoginScreen: React.FC = () => {
           <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
             <Ionicons name="barbell-outline" size={36} color="#FFFFFF" />
           </View>
-          <Text style={[styles.brandTitle, { color: colors.text }]}>GymOS</Text>
+          <Text style={[styles.brandTitle, { color: colors.text }]}>GymDesk</Text>
           <Text style={[styles.brandSubtitle, { color: colors.textSecondary }]}>
             App exclusiva para deportistas inscritos
           </Text>
@@ -44,7 +44,7 @@ export const PreLoginScreen: React.FC = () => {
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.cardTitle, { color: colors.text }]}>Ingresa con tu correo</Text>
           <Text style={[styles.cardDescription, { color: colors.textSecondary }]}>
-            Escribe el correo registrado en tu gimnasio. Si es tu primera vez, te enviaremos un código de 6 dígitos para confirmar tus datos y medidas.
+            Escribe el correo que diste en tu gimnasio. En el siguiente paso entras con tu contraseña o, si es tu primera vez, pides un código de 6 dígitos.
           </Text>
 
           {errorMessage && (

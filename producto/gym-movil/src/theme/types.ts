@@ -1,12 +1,10 @@
+// Identidad visual del gimnasio. Antes de entrar se usa la de GymDesk: sin sesión no se revela el gimnasio.
 export interface TenantTheme {
-  tenant_id: string;
   gym_name: string;
   logo_url: string | null;
   primary_color: string;
   secondary_color: string;
   accent_color: string;
-  subdominio: string;
-  app_movil_activa: boolean;
 }
 
 export interface ThemeColors {
@@ -28,12 +26,9 @@ export interface ThemeColors {
 }
 
 export const DEFAULT_THEME: TenantTheme = {
-  tenant_id: '',
-  gym_name: 'GymOS Client',
+  gym_name: 'GymDesk',
   logo_url: null,
   primary_color: '#FF5722',
   secondary_color: '#121212',
   accent_color: '#00E676',
-  subdominio: '',
-  app_movil_activa: true,
 };

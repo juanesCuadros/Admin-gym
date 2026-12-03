@@ -65,7 +65,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectTab }) => {
                 {perfil?.gimnasio_nombre || theme.gym_name}
               </Text>
               <Text style={[styles.topSubdomain, { color: colors.textSecondary }]}>
-                {perfil?.subdominio || theme.subdominio}.gymdeskcolombia.com
+                {perfil?.subdominio}.gymdeskcolombia.com
               </Text>
             </View>
           </View>

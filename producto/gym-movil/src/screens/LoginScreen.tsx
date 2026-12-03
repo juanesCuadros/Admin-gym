@@ -18,9 +18,8 @@ import { useTheme } from '../theme/ThemeContext';
 export const LoginScreen: React.FC = () => {
   const {
     savedEmail,
-    resolvedTenant,
     iniciarSesion,
-    solicitarRecuperacionPin,
+    solicitarCodigo,
     volverAPreLogin,
     isLoading,
     errorMessage,
@@ -51,12 +50,6 @@ export const LoginScreen: React.FC = () => {
             </View>
           )}
           <Text style={[styles.gymName, { color: colors.text }]}>{theme.gym_name}</Text>
-          <View style={[styles.tenantPill, { backgroundColor: 'rgba(255, 255, 255, 0.08)' }]}>
-            <Ionicons name="location-outline" size={12} color={colors.accent} />
-            <Text style={[styles.tenantPillText, { color: colors.textSecondary }]}>
-              {resolvedTenant?.subdominio}.gymdeskcolombia.com
-            </Text>
-          </View>
         </View>
 
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -64,7 +57,7 @@ export const LoginScreen: React.FC = () => {
 
           <View style={[styles.emailBadge, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.emailLabel, { color: colors.textMuted }]}>Deportista identificado</Text>
+              <Text style={[styles.emailLabel, { color: colors.textMuted }]}>Tu correo</Text>
               <Text style={[styles.emailValue, { color: colors.text }]} numberOfLines={1}>
                 {savedEmail}
               </Text>
@@ -122,8 +115,14 @@ export const LoginScreen: React.FC = () => {
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={solicitarRecuperacionPin} disabled={isLoading} style={styles.backButton}>
+          <TouchableOpacity onPress={() => solicitarCodigo(true)} disabled={isLoading} style={styles.backButton}>
             <Text style={[styles.backButtonText, { color: colors.accent }]}>
+              ¿Es tu primera vez? Recibe un código por correo
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => solicitarCodigo(false)} disabled={isLoading} style={styles.linkButton}>
+            <Text style={[styles.backButtonText, { color: colors.textSecondary }]}>
               ¿Olvidaste tu contraseña? Recibir código por correo
             </Text>
           </TouchableOpacity>
@@ -148,16 +147,6 @@ const styles = StyleSheet.create({
   },
   gymBadgeLetter: { color: '#FFFFFF', fontSize: 28, fontWeight: '800' },
   gymName: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  tenantPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginTop: 8,
-    gap: 4,
-  },
-  tenantPillText: { fontSize: 12, fontWeight: '500' },
   card: { borderRadius: 18, borderWidth: 1, padding: 24 },
   cardTitle: { fontSize: 18, fontWeight: '700', marginBottom: 16 },
   emailBadge: {
@@ -209,5 +198,6 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   backButton: { alignItems: 'center', marginTop: 18, paddingVertical: 6 },
+  linkButton: { alignItems: 'center', marginTop: 6, paddingVertical: 6 },
   backButtonText: { fontSize: 13, fontWeight: '600' },
 });

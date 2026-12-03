@@ -2,10 +2,8 @@ import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { TenantTheme } from '../theme/types';
 
 const STORAGE_TOKEN_KEY = '@gymos_jwt_token';
-const STORAGE_TENANT_ID_KEY = '@gymos_current_tenant_id';
 
 // URL base adaptable para Túnel Expo (iPhone/Android físico sin bloqueo de firewall), LAN, Web y emuladores
 const getApiBaseUrl = (): string => {
@@ -46,17 +44,13 @@ export const apiClient: AxiosInstance = axios.create({
   },
 });
 
-// Interceptor de Peticiones: Inyecta Authorization Bearer y X-Tenant-Id (Sección 4.2)
+// Interceptor de peticiones: agrega el token del portal. El gimnasio sale del token en el servidor.
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     try {
       const token = await AsyncStorage.getItem(STORAGE_TOKEN_KEY);
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
-      }
-      const tenantId = await AsyncStorage.getItem(STORAGE_TENANT_ID_KEY);
-      if (tenantId && config.headers) {
-        config.headers['X-Tenant-Id'] = tenantId;
       }
     } catch (e) {
       console.warn('[apiClient] Error leyendo credenciales:', e);
@@ -85,17 +79,12 @@ export const extractApiError = (err: any, fallback: string): string => {
   return fallback;
 };
 
-export interface ResolverCorreoResponse {
-  tenant_id: string;
-  gym_name: string;
-  logo_url: string | null;
-  primary_color: string;
-  secondary_color: string;
-  accent_color: string;
-  subdominio: string;
-  app_movil_activa: boolean;
-  usuario_existe: boolean;
-  requiere_activacion: boolean;
+export interface TemaPortalResponse {
+  gimnasio_nombre: string;
+  logo_url?: string | null;
+  primary_color?: string | null;
+  secondary_color?: string | null;
+  accent_color?: string | null;
 }
 
 export interface IniciarAccesoResponse {
@@ -248,41 +237,15 @@ export interface AsistenciasPortalResponse {
   historial: AsistenciaPortalItem[];
 }
 
-export const tenantApi = {
-  resolverCorreo: async (correo: string): Promise<ResolverCorreoResponse> => {
-    const res = await apiClient.post<ResolverCorreoResponse>('/tenant/resolver-correo', { correo });
-    return res.data;
-  },
-  obtenerTema: async (tenantId?: string): Promise<TenantTheme> => {
-    const headers = tenantId ? { 'X-Tenant-Id': tenantId } : undefined;
-    const res = await apiClient.get<TenantTheme>('/tenant/config/theme', { headers });
-    return res.data;
-  },
-};
-
 export const authApi = {
-  iniciarAcceso: async (
-    correo: string,
-    subdominio: string,
-    forzar_pin = false
-  ): Promise<IniciarAccesoResponse> => {
-    const res = await apiClient.post<IniciarAccesoResponse>('/portal/auth/iniciar', {
-      correo,
-      subdominio,
-      forzar_pin,
-    });
+  // La app no manda subdominio: el servidor resuelve el gimnasio por el correo y no lo revela
+  // (responde lo mismo exista o no el correo).
+  iniciarAcceso: async (correo: string, forzar_pin = false): Promise<IniciarAccesoResponse> => {
+    const res = await apiClient.post<IniciarAccesoResponse>('/portal/auth/iniciar', { correo, forzar_pin });
     return res.data;
   },
-  validarPin: async (
-    correo: string,
-    pin: string,
-    subdominio: string
-  ): Promise<ValidarPinResponse> => {
-    const res = await apiClient.post<ValidarPinResponse>('/portal/auth/validar-pin', {
-      correo,
-      pin,
-      subdominio,
-    });
+  validarPin: async (correo: string, pin: string): Promise<ValidarPinResponse> => {
+    const res = await apiClient.post<ValidarPinResponse>('/portal/auth/validar-pin', { correo, pin });
     return res.data;
   },
   establecerPassword: async (
@@ -297,12 +260,12 @@ export const authApi = {
     });
     return res.data;
   },
-  login: async (correo: string, password: string, subdominio: string): Promise<LoginResponse> => {
-    const res = await apiClient.post<LoginResponse>('/portal/auth/login', {
-      correo,
-      password,
-      subdominio,
-    });
+  login: async (correo: string, password: string): Promise<LoginResponse> => {
+    const res = await apiClient.post<LoginResponse>('/portal/auth/login', { correo, password });
+    return res.data;
+  },
+  obtenerTema: async (): Promise<TemaPortalResponse> => {
+    const res = await apiClient.get<TemaPortalResponse>('/portal/tema');
     return res.data;
   },
   obtenerPerfil: async (): Promise<PerfilDeportistaResponse> => {
@@ -337,14 +300,11 @@ export const authApi = {
     const res = await apiClient.post<MedicionPortalItem>('/portal/mediciones', payload);
     return res.data;
   },
-  guardarSesion: async (token: string, tenantId: string): Promise<void> => {
-    await AsyncStorage.multiSet([
-      [STORAGE_TOKEN_KEY, token],
-      [STORAGE_TENANT_ID_KEY, tenantId],
-    ]);
+  guardarSesion: async (token: string): Promise<void> => {
+    await AsyncStorage.setItem(STORAGE_TOKEN_KEY, token);
   },
   eliminarSesion: async (): Promise<void> => {
-    await AsyncStorage.multiRemove([STORAGE_TOKEN_KEY, STORAGE_TENANT_ID_KEY]);
+    await AsyncStorage.removeItem(STORAGE_TOKEN_KEY);
   },
   obtenerToken: async (): Promise<string | null> => {
     return AsyncStorage.getItem(STORAGE_TOKEN_KEY);

@@ -7,14 +7,11 @@ import {
   FotoPerfilResponse,
   PerfilDeportistaResponse,
   RegistrarMedicionPayload,
-  ResolverCorreoResponse,
-  tenantApi,
 } from '../api/client';
 import { useTheme } from '../theme/ThemeContext';
 
 export type AppFlowState =
   | 'prelogin'
-  | 'service_unavailable'
   | 'pin'
   | 'set_password'
   | 'onboarding_personal'
@@ -37,16 +34,15 @@ interface AuthContextValue {
   perfil: PerfilDeportistaResponse | null;
   avatarDataUrl: string | null;
   savedEmail: string;
-  resolvedTenant: ResolverCorreoResponse | null;
   esPrimerIngreso: boolean;
   infoMessage: string | null;
   isLoading: boolean;
   isBooting: boolean;
   errorMessage: string | null;
-  resolverCorreo: (correo: string) => Promise<boolean>;
+  ingresarCorreo: (correo: string) => void;
   validarPin: (pin: string) => Promise<boolean>;
   reenviarPin: () => Promise<boolean>;
-  solicitarRecuperacionPin: () => Promise<boolean>;
+  solicitarCodigo: (primeraVez: boolean) => Promise<boolean>;
   crearPassword: (password: string, confirmacion: string) => Promise<boolean>;
   confirmarDatosPersonales: (payload: ActualizarPerfilPayload) => Promise<boolean>;
   actualizarDatosPerfil: (payload: ActualizarPerfilPayload) => Promise<PerfilDeportistaResponse>;
@@ -73,7 +69,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [perfil, setPerfil] = useState<PerfilDeportistaResponse | null>(null);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null);
   const [savedEmail, setSavedEmail] = useState<string>('');
-  const [resolvedTenant, setResolvedTenant] = useState<ResolverCorreoResponse | null>(null);
   const [setupToken, setSetupToken] = useState<string>('');
   const [esPrimerIngreso, setEsPrimerIngreso] = useState<boolean>(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
@@ -126,85 +121,59 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearError = () => setErrorMessage(null);
 
-  const resolverCorreo = async (correo: string): Promise<boolean> => {
-    const correoLimpio = correo.trim().toLowerCase();
-    setIsLoading(true);
+  // Colores y logo del gimnasio: solo con sesión (antes de entrar no se revela a qué gimnasio va el correo).
+  const aplicarTemaDelGimnasio = async () => {
+    try {
+      const tema = await authApi.obtenerTema();
+      await setTenantTheme({
+        gym_name: tema.gimnasio_nombre,
+        logo_url: tema.logo_url ?? null,
+        primary_color: tema.primary_color ?? undefined,
+        secondary_color: tema.secondary_color ?? undefined,
+        accent_color: tema.accent_color ?? undefined,
+      });
+    } catch {
+      // Sin tema se queda el de GymDesk; no impide usar la app.
+    }
+  };
+
+  // El servidor no dice si el correo existe: siempre se pasa a la contraseña, con la opción de pedir un código.
+  const ingresarCorreo = (correo: string) => {
+    setSavedEmail(correo.trim().toLowerCase());
     setErrorMessage(null);
     setInfoMessage(null);
-    try {
-      const data = await tenantApi.resolverCorreo(correoLimpio);
-      setSavedEmail(correoLimpio);
-      setResolvedTenant(data);
-      setEsPrimerIngreso(data.requiere_activacion);
-
-      await setTenantTheme({
-        tenant_id: data.tenant_id,
-        gym_name: data.gym_name,
-        logo_url: data.logo_url,
-        primary_color: data.primary_color,
-        secondary_color: data.secondary_color,
-        accent_color: data.accent_color,
-        subdominio: data.subdominio,
-        app_movil_activa: data.app_movil_activa,
-      });
-
-      if (!data.app_movil_activa) {
-        setFlowState('service_unavailable');
-        return false;
-      }
-
-      const inicio = await authApi.iniciarAcceso(correoLimpio, data.subdominio, false);
-      setInfoMessage(inicio.mensaje);
-
-      if (inicio.paso_siguiente === 'pin') {
-        setEsPrimerIngreso(true);
-        setFlowState('pin');
-      } else {
-        setEsPrimerIngreso(false);
-        setFlowState('login');
-      }
-      return true;
-    } catch (err: any) {
-      setErrorMessage(
-        extractApiError(
-          err,
-          'No se encontró un deportista activo con este correo. Verifica que estés inscrito en tu gimnasio.'
-        )
-      );
-      return false;
-    } finally {
-      setIsLoading(false);
-    }
+    setFlowState('login');
   };
 
   const reenviarPin = async (): Promise<boolean> => {
-    if (!savedEmail || !resolvedTenant) return false;
+    if (!savedEmail) return false;
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const res = await authApi.iniciarAcceso(savedEmail, resolvedTenant.subdominio, true);
-      setInfoMessage(res.mensaje || 'Te enviamos un nuevo código de 6 dígitos a tu correo.');
+      const res = await authApi.iniciarAcceso(savedEmail, true);
+      setInfoMessage(res.mensaje);
       setFlowState('pin');
       return true;
     } catch (err: any) {
-      setErrorMessage(extractApiError(err, 'No se pudo reenviar el código. Intenta en unos minutos.'));
+      setErrorMessage(extractApiError(err, 'No se pudo enviar el código. Intenta en unos minutos.'));
       return false;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const solicitarRecuperacionPin = async (): Promise<boolean> => {
-    setEsPrimerIngreso(false);
+  // Primera vez: después de crear la contraseña sigue el registro de datos y medidas. Olvido: entra directo.
+  const solicitarCodigo = async (primeraVez: boolean): Promise<boolean> => {
+    setEsPrimerIngreso(primeraVez);
     return reenviarPin();
   };
 
   const validarPin = async (pin: string): Promise<boolean> => {
-    if (!savedEmail || !resolvedTenant) return false;
+    if (!savedEmail) return false;
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const res = await authApi.validarPin(savedEmail, pin.trim(), resolvedTenant.subdominio);
+      const res = await authApi.validarPin(savedEmail, pin.trim());
       setSetupToken(res.setup_token);
       setInfoMessage(res.mensaje);
       setFlowState('set_password');
@@ -218,12 +187,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const crearPassword = async (password: string, confirmacion: string): Promise<boolean> => {
-    if (!setupToken || !resolvedTenant) return false;
+    if (!setupToken) return false;
     setIsLoading(true);
     setErrorMessage(null);
     try {
       const res = await authApi.establecerPassword(setupToken, password, confirmacion);
-      await authApi.guardarSesion(res.access_token, res.deportista.gimnasio_id);
+      await authApi.guardarSesion(res.access_token);
+      await aplicarTemaDelGimnasio();
 
       const profile: UserProfile = {
         id: res.deportista.id,
@@ -317,12 +287,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const iniciarSesion = async (password: string): Promise<boolean> => {
-    if (!savedEmail || !resolvedTenant) return false;
+    if (!savedEmail) return false;
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const res = await authApi.login(savedEmail, password, resolvedTenant.subdominio);
-      await authApi.guardarSesion(res.access_token, res.deportista.gimnasio_id);
+      const res = await authApi.login(savedEmail, password);
+      await authApi.guardarSesion(res.access_token);
+      await aplicarTemaDelGimnasio();
 
       const profile: UserProfile = {
         id: res.deportista.id,
@@ -366,7 +337,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPerfil(null);
     setAvatarDataUrl(null);
     setSavedEmail('');
-    setResolvedTenant(null);
     setSetupToken('');
     setInfoMessage(null);
     setErrorMessage(null);
@@ -388,16 +358,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         perfil,
         avatarDataUrl,
         savedEmail,
-        resolvedTenant,
         esPrimerIngreso,
         infoMessage,
         isLoading,
         isBooting,
         errorMessage,
-        resolverCorreo,
+        ingresarCorreo,
         validarPin,
         reenviarPin,
-        solicitarRecuperacionPin,
+        solicitarCodigo,
         crearPassword,
         confirmarDatosPersonales,
         actualizarDatosPerfil,
