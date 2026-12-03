@@ -19,6 +19,7 @@ from app.modules.sync.router import estaciones_router, sync_router
 from app.modules.portal_deportista.router import router as portal_deportista_router
 from app.modules.facturacion.router import router as facturacion_router
 from app.modules.llaves_pago.router import router as llaves_pago_router
+from app.modules.alertas.router import router as alertas_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 
@@ -43,3 +44,4 @@ api_v1_router.include_router(sync_router)
 api_v1_router.include_router(portal_deportista_router)
 api_v1_router.include_router(facturacion_router)
 api_v1_router.include_router(llaves_pago_router)
+api_v1_router.include_router(alertas_router)
