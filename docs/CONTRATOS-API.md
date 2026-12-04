@@ -362,3 +362,55 @@ revisado_por_nombre?, revisado_en?, nota_revision?}`.
 Se revisa una sola vez y queda en auditoría (`REVISAR_SYNC`). `visto` no cambia el registro: solo deja constancia.
 Aplica a lo que no mueve dinero (`entidad` en `checkins`, `staff`, `estaciones`). Las revisiones de la caja
 (`turnos_caja`, `ventas`, `egresos_caja`) quedan pendientes hasta la fase 3B, que trae aplicar, ajustar y anular. Errores: `404 REVISION_NO_ENCONTRADA`, `409 REVISION_YA_REVISADA`, `409 RESOLUCION_NO_DISPONIBLE`.
+
+---
+
+## Línea web · dic-2026 (GW, migraciones 090 a 093)
+
+Plan y decisiones en `PLAN-LINEA-WEB-2026-12.md`. Las credenciales de Factus **nunca** salen por la API del gimnasio ni
+entran a la auditoría: las carga MVC desde el Super-Admin (cifradas con AES-256-GCM, el gimnasio como dato asociado).
+
+### W.1 Facturación electrónica · `/facturacion`
+| Método y ruta | Permiso | Contrato |
+|---|---|---|
+| `GET /facturacion/estado` | `facturacion:leer` | `{activa, habilitada, ambiente, nit?, razon_social?, rango_prefijo?, resolucion_vence?, impuestos: {membresia, pase, producto}, medios_dian, metodos_pago, faltantes: [{codigo, mensaje}], tipos_sin_iva, codigos_medio, version}`. Sin credenciales |
+| `PUT /facturacion/config` | solo el Jefe | Body `{version, impuestos: {membresia\|pase\|producto: "19"\|"5"\|"excluido"\|null}, medios_dian: {metodo: codigo_dian}}`. `409 CONFLICTO_CONCURRENCIA` si `version` es vieja. `MEDIO_SIN_CODIGO_DIAN` bloquea activar |
+| `GET /facturacion/facturas` | `facturacion:leer` | Filtros de estado y fecha, paginado: `{items: [{id, estado, numero?, cufe?, qr_url?, public_url?, motivo?, observaciones_dian?, venta_id?, pago_membresia_id?, total, cliente_nombre, cliente_documento, intentos, nota_credito_estado?, created_at}], total}` |
+| `GET /facturacion/facturas/{id}` | `facturacion:leer` | Lo anterior + `cliente`, `items`, `pagos`, `intentos`, `aceptada_en?`, `origen`, `solicitada_por_nombre?`, `nota_credito?`. `404 FACTURA_NO_ENCONTRADA` |
+| `POST /facturacion/facturas` | `facturacion:crear` | **Facturar después.** Header `Idempotency-Key`. Body `{venta_id` o `pago_membresia_id` (solo uno), `cliente}`. `201`. `409 YA_FACTURADO`, `409 COBRO_ANULADO`, `409 FUERA_DE_PLAZO` (el mismo día) |
+| `POST /facturacion/facturas/{id}/transmitir` | `facturacion:crear` | Transmite ahora. `pendiente` o `rechazada` → `aceptada` o `rechazada` con `motivo`. Si Factus no responde, queda `pendiente` y `intentos` sube (`FACTUS_NO_DISPONIBLE`) |
+| `PATCH /facturacion/facturas/{id}/cliente` | `facturacion:crear` | Body `{cliente}`. Solo si no está aceptada (`409 FACTURA_NO_EDITABLE`) |
+| `POST /facturacion/facturas/{id}/enviar-correo` | `facturacion:crear` | Reenvía por Factus. `409 SIN_CORREO`, `409 FACTURA_NO_ACEPTADA` |
+| `POST /facturacion/notas-credito/{id}/transmitir` | `facturacion:crear` | Reintenta una nota crédito pendiente |
+
+`cliente` = `{tipo_documento: CC\|CE\|TI\|PAS\|PPT\|RC\|NIT, documento (solo letras y números), dv? (solo NIT), nombre, correo?, telefono?, direccion?}`.
+`422 CLIENTE_FACTURA_INVALIDO`. Estados de factura: `pendiente`, `aceptada`, `rechazada`, `cancelada`.
+
+**En los cobros.** `POST /caja/ventas`, el pago de membresía y la venta de membresía en un paso aceptan `factura: {cliente?}` (sin `cliente` se
+usan los datos del deportista). La fila de factura se crea en la misma transacción del cobro; la respuesta del cobro trae el resumen de la
+factura. Idempotente con la misma clave. Con facturación inactiva: `409 FACTURACION_INACTIVA`.
+**Anular un cobro facturado**: solo el Jefe (`403 ANULACION_FACTURADA_SOLO_JEFE`); crea la nota crédito total y la transmite. Si la factura
+sigue pendiente pasa a `cancelada` sin transmitir. La anulación pasa aunque Factus esté caído; un trabajo de reintento (máx. 5 intentos) la completa.
+
+### W.2 Llaves de pago del gimnasio · `/pagos`
+| Método y ruta | Permiso | Contrato |
+|---|---|---|
+| `GET /pagos/llaves` | `caja:leer` | `[{id, tipo: nequi\|daviplata\|breb\|llave, valor, titular?, metodo, orden, activa, qr_url?}]` |
+| `POST /pagos/llaves` | `configuracion:crear` | Body `{tipo, valor (3–80), titular?, metodo, orden, activa}`. `201`. `422 LLAVE_INVALIDA`, `409 LLAVE_REPETIDA`, `422 METODO_NO_CONFIGURADO` |
+| `PUT /pagos/llaves/{id}` · `DELETE /pagos/llaves/{id}` | `configuracion:editar` | Editar o quitar. `404 LLAVE_NO_ENCONTRADA` |
+| `POST /pagos/llaves/{id}/qr` · `DELETE …/qr` | `configuracion:editar` | Sube (PNG, JPG o WEBP) o quita el QR. `422 IMAGEN_NO_VALIDA`, `413 IMAGEN_MUY_GRANDE` |
+| `GET /pagos/llaves/{id}/qr` | público | Imagen del QR, sin datos personales. `404 QR_NO_ENCONTRADO` |
+| `GET /pagos/llaves-portal` | token de deportista | `{gimnasio_nombre, llaves: [LlavePago]}` solo activas, de su gimnasio. Lo usan el portal y la app móvil |
+
+### W.3 Alertas internas · `/alertas`
+| Método y ruta | Contrato |
+|---|---|
+| `GET /alertas?tipo=&incluir_atendidas=` | `{generado_en, total, por_tipo, items: [{clave, tipo, severidad: info\|aviso\|critica, titulo, detalle, entidad, entidad_id?, fecha_referencia?, dias?, datos, permiso_requerido: {submodulo, accion}, atendida, atendida_en?, atendida_por?}]}`. Solo trae lo que quien consulta puede ver según sus permisos |
+| `GET /alertas/resumen` | Igual, con `items` vacío (conteo para la campana) |
+| `POST /alertas/atender` | Body `{clave, nota?}`. `204`. Una alerta atendida se oculta y vuelve si cambia su fecha de vencimiento |
+
+### W.4 Sync para el escritorio (estación, `device_token`)
+`GET /sync/pull` suma `facturacion` (sin credenciales), `facturas` recientes y las llaves en la fila `gimnasio`. `POST /sync/push` acepta
+`factura` en `venta`, `membresia_renovar` y `membresia_vender`; si la facturación está inactiva el cobro se registra igual y queda en
+revisión con `FACTURA_NO_EMITIDA`. Además: `GET /sync/facturas/{id}`, `POST /sync/facturas/{id}/transmitir`, `GET /sync/alertas`
+(la estación filtra con su matriz de permisos) y `POST /sync/alertas/atender`. `404` si la factura es de otro gimnasio.

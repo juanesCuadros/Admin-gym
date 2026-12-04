@@ -306,3 +306,19 @@ Ordenado por lo que desbloquea más casos, no por tamaño:
 | 11 | Parámetros faltantes del tenant (6) y su uso en congelar/reservar/sesión | GW-RF-48, GW-RF-26, GW-RF-33 | 11.10, 4.16, 6.14 |
 | 12 | Cookie de sesión en el SA; mensaje genérico en bloqueo; token de recuperación a 1 h; subdominio 63 y reservados | SA-RF-00.x, SA-RF-05 | 13.23–13.31 |
 | 13 | "Entrar como", notas internas, editar correo del Jefe (los tres son Should) | SA-RF-19/20/28/29 | 13.38–13.40 |
+
+---
+
+## Línea web · dic-2026 (actualizado el 04-dic-2026)
+
+| Tema | Backend | Web | Estado |
+|---|---|---|---|
+| Bug de inactivos (`mora` → `en_gracia`) | `81a5cc8` | Reporte | Hecho |
+| Facturación electrónica con Factus (cobros, notas crédito, reintento, facturar después) | `modules/facturacion`, migraciones 090–091 | Configuración → Facturación, Caja → Facturas, POS, cobro de membresía y recibo | Hecho; falta probar en el navegador y contra el sandbox de Factus |
+| Credenciales, rangos y habilitación de Factus por gimnasio | Super-Admin (`4943da4`) | Super-Admin (vista) | Backend hecho; la vista del Super-Admin no está en esta línea |
+| Llaves de pago del gimnasio | `modules/llaves_pago`, migración 092 | Configuración general, POS | Hecho |
+| Alertas internas | `modules/alertas`, migración 093 | Campana, página de alertas, panel en Inicio | Hecho |
+| Sync para escritorio (facturas, llaves, alertas) | `sync/linea_web.py` | — | Backend hecho; el escritorio lo consume en `c4-escritorio` |
+| Permiso `facturacion` por submódulo | migración 090 | `navegacion.ts` (`permiso`) | Hecho |
+
+Pendientes de Juan: IVA por ítem y contingencia sin red (contador), datos de Factus por gimnasio, orden de merge.
