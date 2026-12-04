@@ -79,3 +79,12 @@ export interface Diagnostico {
   registro: string[];
   carpeta_registro: string | null;
 }
+
+export interface EstadoActualizacion {
+  version_actual: string;
+  disponible: boolean;
+  version: string | null;
+  notas: string | null;
+  /** Por qué no se pudo buscar (sin red, sin configurar). No es un error para el usuario. */
+  aviso: string | null;
+}

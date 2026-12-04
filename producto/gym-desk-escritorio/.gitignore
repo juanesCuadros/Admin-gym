@@ -6,3 +6,6 @@ dist
 # Rust / Tauri
 src-tauri/target
 src-tauri/gen
+
+# Archivos de una publicación firmada (scripts/publicar-version.ps1)
+publicacion/

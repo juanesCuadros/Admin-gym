@@ -1,6 +1,7 @@
 //! GymDesk Escritorio: estación de recepción que funciona sin internet.
 
 pub mod acceso;
+pub mod actualizacion;
 pub mod auditoria;
 pub mod caja;
 pub mod comandos;
@@ -24,6 +25,8 @@ use sync::transporte::TransporteHttp;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Actualizaciones firmadas publicadas en el VPS (fase 6). Solo se instalan sin turno de caja abierto.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let reloj: Arc<dyn Reloj> = Arc::new(RelojSistema);
             // Si la carpeta o la base fallan, la app abre igual y muestra el motivo.
@@ -93,6 +96,8 @@ pub fn run() {
             comandos::caja_cuadre_mensual,
             comandos::registrar_error_interfaz,
             comandos::diagnostico,
+            actualizacion::actualizacion_buscar,
+            actualizacion::actualizacion_instalar,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar GymDesk");
