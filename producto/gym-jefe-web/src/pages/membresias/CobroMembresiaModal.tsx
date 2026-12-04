@@ -14,6 +14,17 @@ import { MensajeFijo } from '../../components/estados/Estados';
 import { formatCOP } from '../../utils/formato';
 import { formatFechaNegocio } from '../../utils/fechasBogota';
 import type { InfoGymResponse } from '../../types/myGym.types';
+import { facturacionService } from '../../api/facturacion.service';
+import {
+  FacturaEnRecibo,
+  LlavesDelMedio,
+  SolicitudFacturaForm,
+  errorClienteFactura,
+  facturaVacia,
+  solicitudDe,
+  useDatosCobro,
+  type ValorFactura,
+} from '../../components/caja/OpcionesCobro';
 import type { PagoVenta } from '../../types/membresias.types';
 import type {
   DetallesDescuentoSuperaTope,
@@ -27,11 +38,15 @@ import type {
  * - `venta`: vender un plan (asignar, cambio de plan o plan grupal). La membresía y su cobro se crean en un
  *   solo envío con `registrar`; el cobro no suma días porque la vigencia ya la da el plan.
  */
+/** Datos del deportista para prellenar la factura electrónica, si el cliente la pide. */
+export type CompradorCobro = { tipo_documento?: string | null; documento?: string | null; nombre?: string | null; correo?: string | null };
+
 export type DestinoCobro =
-  | { tipo: 'membresia'; membresiaId: string; titulo: string; detalle?: string; precioLista: number }
-  | { tipo: 'paquete'; paqueteId: string; titulo: string; detalle?: string; precioLista: number }
+  | { tipo: 'membresia'; membresiaId: string; titulo: string; detalle?: string; precioLista: number; comprador?: CompradorCobro }
+  | { tipo: 'paquete'; paqueteId: string; titulo: string; detalle?: string; precioLista: number; comprador?: CompradorCobro }
   | {
       tipo: 'venta';
+      comprador?: CompradorCobro;
       titulo: string;
       detalle?: string;
       precioLista: number;
@@ -99,6 +114,12 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
   const [recibo, setRecibo] = useState<PagoMembresiaResponseDto | null>(null);
   // Pago mixto: `null` = un solo medio.
   const [filasMedio, setFilasMedio] = useState<FilaMedio[] | null>(null);
+  const { estado: estadoFacturacion, llaves } = useDatosCobro();
+  const [factura, setFactura] = useState<ValorFactura>(facturaVacia());
+  const [transmitiendo, setTransmitiendo] = useState(false);
+  useEffect(() => {
+    setFactura(facturaVacia(destino?.comprador));
+  }, [destino]);
 
   // Configuración del gimnasio (métodos de pago y regla de descuentos). Sin permiso, decide el backend.
   useEffect(() => {
@@ -159,7 +180,9 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
   const cambio = aCobrarEnEfectivo > 0 && recibido !== null ? recibido - aCobrarEnEfectivo : null;
   const repartoIncompleto = !!filasMedio && !repartoCompleto(filasMedio, cobrado ?? 0);
 
-  const listo = puedeCobrar && turnoPropio && !errorPrecio && !errorRecibido && (!!filasMedio || !!metodo.trim()) && !repartoIncompleto && !enviando;
+  const errorFactura = factura.pedir ? errorClienteFactura(factura.cliente) : null;
+  const listo =
+    puedeCobrar && turnoPropio && !errorPrecio && !errorRecibido && (!!filasMedio || !!metodo.trim()) && !repartoIncompleto && !errorFactura && !enviando;
 
   const cobrar = async () => {
     if (motivoFaltante) {
@@ -179,6 +202,7 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
       tipo_medio: filasMedio ? 'mixto' : tipoMedio,
       pagos: filasMedio ? mediosDeFilas(filasMedio) : undefined,
       valor_recibido: aCobrarEnEfectivo > 0 && recibido !== null ? recibido : undefined,
+      factura: solicitudDe(factura),
     };
     if (hayDescuento) {
       pagoBase.precio_cobrado = cobrado;
@@ -197,6 +221,14 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
       }
       setRecibo(pago);
       setIdempotencyKey(null);
+      if (pago.factura && pago.factura.estado === 'pendiente') {
+        setTransmitiendo(true);
+        facturacionService
+          .transmitir(pago.factura.id)
+          .then((f) => setRecibo((r) => (r && r.id === pago.id ? { ...r, factura: f } : r)))
+          .catch(() => undefined)
+          .finally(() => setTransmitiendo(false));
+      }
       refrescarTurno();
       onCobrado(pago);
     } catch (e) {
@@ -252,6 +284,9 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
           )}
           {recibo.idempotente_reintento && <div>Este pago ya estaba registrado: no se cobró dos veces.</div>}
         </MensajeFijo>
+      ) : null}
+      {recibo ? (
+        <FacturaEnRecibo factura={recibo.factura} transmitiendo={transmitiendo} />
       ) : (
         <>
           {!puedeCobrar && (
@@ -389,6 +424,17 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
               Cambio: <strong>{formatCOP(cambio)}</strong>
             </div>
           )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+            <LlavesDelMedio llaves={llaves} metodos={filasMedio ? filasMedio.map((f) => f.metodo) : [metodo]} />
+            <SolicitudFacturaForm
+              estado={estadoFacturacion}
+              tipos={['membresia']}
+              valor={factura}
+              onChange={setFactura}
+              disabled={enviando}
+            />
+          </div>
 
           {error && (
             <MensajeFijo

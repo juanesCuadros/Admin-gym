@@ -138,6 +138,10 @@ export const MembresiasPage: React.FC<{ tabInicial?: TabMembresias }> = ({ tabIn
       titulo: nombre,
       detalle: `${m.plan_nombre} · vence el ${formatFechaNegocio(m.fecha_vencimiento)}`,
       precioLista: precio,
+      comprador:
+        'deportista_documento' in m
+          ? { documento: m.deportista_documento, nombre: m.deportista_nombre, correo: m.deportista_correo }
+          : { nombre },
     });
   };
 
