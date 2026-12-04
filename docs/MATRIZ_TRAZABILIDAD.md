@@ -315,7 +315,7 @@ Ordenado por lo que desbloquea más casos, no por tamaño:
 |---|---|---|---|
 | Bug de inactivos (`mora` → `en_gracia`) | `81a5cc8` | Reporte | Hecho |
 | Facturación electrónica con Factus (cobros, notas crédito, reintento, facturar después) | `modules/facturacion`, migraciones 090–091 | Configuración → Facturación, Caja → Facturas, POS, cobro de membresía y recibo | Hecho; falta probar en el navegador y contra el sandbox de Factus |
-| Credenciales, rangos y habilitación de Factus por gimnasio | Super-Admin (`4943da4`) | Super-Admin (vista) | Backend hecho; la vista del Super-Admin no está en esta línea |
+| Credenciales, rangos y habilitación de Factus por gimnasio | Super-Admin (`4943da4`) | Super-Admin (vista) | Backend hecho (`plataforma/super-admin-api`); no verifiqué que exista la vista del Super-Admin |
 | Llaves de pago del gimnasio | `modules/llaves_pago`, migración 092 | Configuración general, POS | Hecho |
 | Alertas internas | `modules/alertas`, migración 093 | Campana, página de alertas, panel en Inicio | Hecho |
 | Sync para escritorio (facturas, llaves, alertas) | `sync/linea_web.py` | — | Backend hecho; el escritorio lo consume en `c4-escritorio` |

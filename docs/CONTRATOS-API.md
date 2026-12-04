@@ -377,26 +377,26 @@ entran a la auditoría: las carga MVC desde el Super-Admin (cifradas con AES-256
 | `PUT /facturacion/config` | solo el Jefe | Body `{version, impuestos: {membresia\|pase\|producto: "19"\|"5"\|"excluido"\|null}, medios_dian: {metodo: codigo_dian}}`. `409 CONFLICTO_CONCURRENCIA` si `version` es vieja. `MEDIO_SIN_CODIGO_DIAN` bloquea activar |
 | `GET /facturacion/facturas` | `facturacion:leer` | Filtros de estado y fecha, paginado: `{items: [{id, estado, numero?, cufe?, qr_url?, public_url?, motivo?, observaciones_dian?, venta_id?, pago_membresia_id?, total, cliente_nombre, cliente_documento, intentos, nota_credito_estado?, created_at}], total}` |
 | `GET /facturacion/facturas/{id}` | `facturacion:leer` | Lo anterior + `cliente`, `items`, `pagos`, `intentos`, `aceptada_en?`, `origen`, `solicitada_por_nombre?`, `nota_credito?`. `404 FACTURA_NO_ENCONTRADA` |
-| `POST /facturacion/facturas` | `facturacion:crear` | **Facturar después.** Header `Idempotency-Key`. Body `{venta_id` o `pago_membresia_id` (solo uno), `cliente}`. `201`. `409 YA_FACTURADO`, `409 COBRO_ANULADO`, `409 FUERA_DE_PLAZO` (el mismo día) |
+| `POST /facturacion/facturas` | `facturacion:crear` | **Facturar después.** Header `Idempotency-Key`. Body `{venta_id` o `pago_membresia_id` (solo uno), `cliente}`. `201`. `409 YA_FACTURADO`, `422 COBRO_ANULADO`, `422 FUERA_DE_PLAZO` (solo el mismo día) |
 | `POST /facturacion/facturas/{id}/transmitir` | `facturacion:crear` | Transmite ahora. `pendiente` o `rechazada` → `aceptada` o `rechazada` con `motivo`. Si Factus no responde, queda `pendiente` y `intentos` sube (`FACTUS_NO_DISPONIBLE`) |
-| `PATCH /facturacion/facturas/{id}/cliente` | `facturacion:crear` | Body `{cliente}`. Solo si no está aceptada (`409 FACTURA_NO_EDITABLE`) |
-| `POST /facturacion/facturas/{id}/enviar-correo` | `facturacion:crear` | Reenvía por Factus. `409 SIN_CORREO`, `409 FACTURA_NO_ACEPTADA` |
+| `PATCH /facturacion/facturas/{id}/cliente` | `facturacion:editar` | Body `{cliente}`. Solo si está pendiente o rechazada (`409 FACTURA_NO_EDITABLE`) |
+| `POST /facturacion/facturas/{id}/enviar-correo` | `facturacion:crear` | Reenvía por Factus. `409 FACTURA_NO_ACEPTADA` (`SIN_CORREO` es `422`) |
 | `POST /facturacion/notas-credito/{id}/transmitir` | `facturacion:crear` | Reintenta una nota crédito pendiente |
 
 `cliente` = `{tipo_documento: CC\|CE\|TI\|PAS\|PPT\|RC\|NIT, documento (solo letras y números), dv? (solo NIT), nombre, correo?, telefono?, direccion?}`.
 `422 CLIENTE_FACTURA_INVALIDO`. Estados de factura: `pendiente`, `aceptada`, `rechazada`, `cancelada`.
 
-**En los cobros.** `POST /caja/ventas`, el pago de membresía y la venta de membresía en un paso aceptan `factura: {cliente?}` (sin `cliente` se
+**En los cobros.** `POST /caja/ventas`, el pago de membresía (`PagoVentaDto`) y la venta de membresía en un paso aceptan `factura: {cliente?}` (sin `cliente` se
 usan los datos del deportista). La fila de factura se crea en la misma transacción del cobro; la respuesta del cobro trae el resumen de la
-factura. Idempotente con la misma clave. Con facturación inactiva: `409 FACTURACION_INACTIVA`.
+factura. Idempotente con la misma clave. Con la facturación inactiva el cobro se registra igual (`FACTURACION_INACTIVA` solo aplica al pedir facturar después).
 **Anular un cobro facturado**: solo el Jefe (`403 ANULACION_FACTURADA_SOLO_JEFE`); crea la nota crédito total y la transmite. Si la factura
 sigue pendiente pasa a `cancelada` sin transmitir. La anulación pasa aunque Factus esté caído; un trabajo de reintento (máx. 5 intentos) la completa.
 
 ### W.2 Llaves de pago del gimnasio · `/pagos`
 | Método y ruta | Permiso | Contrato |
 |---|---|---|
-| `GET /pagos/llaves` | `caja:leer` | `[{id, tipo: nequi\|daviplata\|breb\|llave, valor, titular?, metodo, orden, activa, qr_url?}]` |
-| `POST /pagos/llaves` | `configuracion:crear` | Body `{tipo, valor (3–80), titular?, metodo, orden, activa}`. `201`. `422 LLAVE_INVALIDA`, `409 LLAVE_REPETIDA`, `422 METODO_NO_CONFIGURADO` |
+| `GET /pagos/llaves` | cualquier personal | `[{id, tipo: nequi\|daviplata\|breb\|llave, valor, titular?, metodo, orden, activa, qr_url?}]` |
+| `POST /pagos/llaves` | `configuracion:editar` | Body `{tipo, valor (3–80), titular?, metodo, orden, activa}`. `201`. `422 LLAVE_INVALIDA`, `409 LLAVE_REPETIDA`, `422 METODO_NO_CONFIGURADO` |
 | `PUT /pagos/llaves/{id}` · `DELETE /pagos/llaves/{id}` | `configuracion:editar` | Editar o quitar. `404 LLAVE_NO_ENCONTRADA` |
 | `POST /pagos/llaves/{id}/qr` · `DELETE …/qr` | `configuracion:editar` | Sube (PNG, JPG o WEBP) o quita el QR. `422 IMAGEN_NO_VALIDA`, `413 IMAGEN_MUY_GRANDE` |
 | `GET /pagos/llaves/{id}/qr` | público | Imagen del QR, sin datos personales. `404 QR_NO_ENCONTRADO` |
