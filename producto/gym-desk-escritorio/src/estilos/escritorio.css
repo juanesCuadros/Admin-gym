@@ -1262,6 +1262,12 @@ button.gd-sync:hover {
 .gd-pago-valor:focus-within { border-color: var(--primary); }
 .gd-pago-valor span { color: var(--text-muted); font-weight: 600; }
 .gd-pago-valor input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; text-align: right; font: 700 1.2rem var(--font-sans); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.gd-pago-llave { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--border-default, #cbd5e1); background: var(--bg-surface-elevated, #f8fafc); }
+.gd-pago-llave img { width: 112px; height: 112px; object-fit: contain; border-radius: 8px; background: #fff; }
+.gd-pago-llave > div { display: flex; flex-direction: column; min-width: 0; }
+.gd-pago-llave span { font-size: .82rem; color: var(--text-secondary); font-weight: 600; }
+.gd-pago-llave strong { font-size: 1.5rem; letter-spacing: .02em; overflow-wrap: anywhere; }
+.gd-pago-llave small { color: var(--text-secondary); }
 .gd-pago-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gd-pago-resumen > div { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 12px; background: var(--bg-surface-elevated, #f8fafc); }
 .gd-pago-resumen span { font-size: .82rem; color: var(--text-secondary); font-weight: 600; }

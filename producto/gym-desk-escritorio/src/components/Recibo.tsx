@@ -4,7 +4,8 @@ import { CheckCircle2, Printer } from 'lucide-react';
 import { Button } from '@web/components/ui/Button';
 import { Modal } from '@web/components/ui/Modal';
 import { formatCOP, formatFecha, formatFechaHora } from '@web/utils/formato';
-import type { CobroMembresiaRegistrado, VentaRegistrada } from '../types/caja.types';
+import type { CobroMembresiaRegistrado, LlavePago, VentaRegistrada } from '../types/caja.types';
+import { etiquetaLlave } from './llaves';
 
 export interface DatosRecibo {
   titulo: string;
@@ -17,12 +18,14 @@ export interface DatosRecibo {
   recibido: number | null;
   cambio: number | null;
   nota: string | null;
+  /** Llaves de pago del gimnasio: salen en todos los recibos. */
+  llaves: LlavePago[];
 }
 
 const corto = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase();
 const dia = (d: string) => formatFecha(`${d}T12:00:00-05:00`);
 
-export function reciboDeVenta(v: VentaRegistrada): DatosRecibo {
+export function reciboDeVenta(v: VentaRegistrada, llaves: LlavePago[] = []): DatosRecibo {
   return {
     titulo: 'Recibo de venta',
     numero: corto(v.id),
@@ -34,10 +37,11 @@ export function reciboDeVenta(v: VentaRegistrada): DatosRecibo {
     recibido: v.valor_recibido,
     cambio: v.cambio,
     nota: null,
+    llaves,
   };
 }
 
-export function reciboDeMembresia(c: CobroMembresiaRegistrado): DatosRecibo {
+export function reciboDeMembresia(c: CobroMembresiaRegistrado, llaves: LlavePago[] = []): DatosRecibo {
   return {
     titulo: c.tipo === 'renovacion' ? 'Recibo de renovación' : 'Recibo de membresía',
     numero: corto(c.id),
@@ -49,6 +53,7 @@ export function reciboDeMembresia(c: CobroMembresiaRegistrado): DatosRecibo {
     recibido: c.valor_recibido,
     cambio: c.cambio,
     nota: `Vigente hasta el ${dia(c.fecha_vencimiento_nueva)}`,
+    llaves,
   };
 }
 
@@ -76,6 +81,14 @@ const Papel: React.FC<{ r: DatosRecibo; gimnasio: string; atendio: string }> = (
     ))}
     {r.recibido !== null && <div className="gd-recibo-fila"><span>Recibido</span><span>{formatCOP(r.recibido)}</span></div>}
     {r.cambio !== null && r.cambio > 0 && <div className="gd-recibo-fila"><span>Cambio</span><span>{formatCOP(r.cambio)}</span></div>}
+    {r.llaves.length > 0 && (
+      <>
+        <div className="gd-recibo-sep" />
+        {r.llaves.map((l) => (
+          <div key={l.id} className="gd-recibo-fila"><span>{etiquetaLlave(l.tipo)}</span><span>{l.valor}</span></div>
+        ))}
+      </>
+    )}
     {r.nota && <><div className="gd-recibo-sep" /><div className="gd-recibo-centro"><strong>{r.nota}</strong></div></>}
     <div className="gd-recibo-sep" />
     <div className="gd-recibo-centro gd-recibo-pie">

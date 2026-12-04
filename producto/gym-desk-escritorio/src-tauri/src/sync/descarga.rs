@@ -86,7 +86,7 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         tx.execute_batch(
             "DELETE FROM gimnasio; DELETE FROM permisos_rol; DELETE FROM planes; DELETE FROM productos;
              DELETE FROM deportistas; DELETE FROM membresias; DELETE FROM congelamientos; DELETE FROM pases_dia;
-             DELETE FROM revisiones;
+             DELETE FROM revisiones; DELETE FROM llaves_pago;
              UPDATE staff_local SET activo = 0, eliminado = 1;
              UPDATE sync_estado SET descarga_inicial_completa = 0 WHERE id = 1;",
         )?;
@@ -208,6 +208,22 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         )?;
         total += 1;
     }
+    // Llaves de pago del gimnasio. Si el QR cambió (otra `qr_url`) se borra la imagen guardada para bajarla de nuevo.
+    for l in filas(r, "llaves_pago") {
+        tx.execute(
+            "INSERT INTO llaves_pago (id, tipo, valor, titular, metodo, orden, activa, qr_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET tipo = excluded.tipo, valor = excluded.valor, titular = excluded.titular,
+               metodo = excluded.metodo, orden = excluded.orden, activa = excluded.activa,
+               qr_data_url = CASE WHEN llaves_pago.qr_url IS excluded.qr_url THEN llaves_pago.qr_data_url ELSE NULL END,
+               qr_url = excluded.qr_url",
+            params![
+                obligatorio(l, "id")?, obligatorio(l, "tipo")?, obligatorio(l, "valor")?, texto(l, "titular"), texto(l, "metodo"),
+                entero(l, "orden"), booleano(l, "activa"), texto(l, "qr_url"),
+            ],
+        )?;
+        total += 1;
+    }
     // Lo cobrado aquí que aún no llegó al servidor no se deshace con la descarga.
     crate::caja::membresias::reaplicar_sin_subir(&tx)?;
 
@@ -224,6 +240,7 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
             Some("membresias") => tx.execute("DELETE FROM membresias WHERE id = ?1", [&id])?,
             Some("congelamientos") => tx.execute("DELETE FROM congelamientos WHERE id = ?1", [&id])?,
             Some("ventas") => tx.execute("DELETE FROM pases_dia WHERE id = ?1", [&id])?,
+            Some("llaves_pago") => tx.execute("DELETE FROM llaves_pago WHERE id = ?1", [&id])?,
             Some("permisos_rol") => tx.execute("DELETE FROM permisos_rol WHERE id = ?1", [&id])?,
             Some("staff") => tx.execute("UPDATE staff_local SET activo = 0, eliminado = 1 WHERE id = ?1", [&id])?,
             _ => 0,

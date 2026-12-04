@@ -328,12 +328,34 @@ pub fn cerrar_turno(
 pub struct DatosMostrador {
     /// Medios configurados por el gimnasio; si no hay, "Efectivo" y "Otro medio" (igual que la web).
     pub metodos_pago: Vec<String>,
+    /// Llaves de pago del gimnasio (Nequi, Daviplata, Bre-B…), en el orden que definió la web.
+    pub llaves_pago: Vec<LlavePago>,
     pub precio_pase_dia: Option<i64>,
     pub precio_pase_clase: Option<i64>,
     pub permitir_descuentos: bool,
     pub tope_descuento_pct: i64,
     pub puede_descontar: bool,
     pub puede_operar: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LlavePago {
+    pub id: String,
+    pub tipo: String,
+    pub valor: String,
+    pub titular: Option<String>,
+    /// Medio de pago con el que se muestra al cobrar (texto de `metodos_pago`).
+    pub metodo: Option<String>,
+    /// Imagen del QR lista para mostrar (data URL); NULL si aún no se baja.
+    pub qr: Option<String>,
+}
+
+fn llaves_pago(conn: &Connection) -> Resultado<Vec<LlavePago>> {
+    let mut stmt = conn.prepare("SELECT id, tipo, valor, titular, metodo, qr_data_url FROM llaves_pago WHERE activa = 1 ORDER BY orden, id")?;
+    let filas = stmt.query_map([], |f| {
+        Ok(LlavePago { id: f.get(0)?, tipo: f.get(1)?, valor: f.get(2)?, titular: f.get(3)?, metodo: f.get(4)?, qr: f.get(5)? })
+    })?;
+    Ok(filas.collect::<Result<_, _>>()?)
 }
 
 struct Gimnasio {
@@ -371,6 +393,7 @@ pub fn datos_mostrador(conn: &Connection, usuario: &UsuarioSesion) -> Resultado<
     }
     Ok(DatosMostrador {
         metodos_pago: metodos,
+        llaves_pago: llaves_pago(conn)?,
         precio_pase_dia: g.precio_pase_dia,
         precio_pase_clase: g.precio_pase_clase,
         permitir_descuentos: g.permitir_descuentos,

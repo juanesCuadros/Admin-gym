@@ -517,7 +517,7 @@ export const Mostrador: React.FC<{
           <Button variant="outline" onClick={() => setPagando(false)} disabled={envio.enviando}>Volver</Button>
           <Button isLoading={envio.enviando} disabled={!pago.resultado} onClick={cobrar}>Confirmar venta</Button>
         </>}>
-        <PanelPago metodos={mostrador.metodos_pago} total={total} pago={pago} disabled={envio.enviando}
+        <PanelPago metodos={mostrador.metodos_pago} llaves={mostrador.llaves_pago} total={total} pago={pago} disabled={envio.enviando}
           detalle={`${lineas.reduce((n, l) => n + l.cantidad, 0)} artículo(s)${cliente ? ` · ${cliente.nombre}` : ''}`} />
         {envio.error && <MensajeError>{envio.error}</MensajeError>}
       </Modal>

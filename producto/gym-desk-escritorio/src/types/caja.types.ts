@@ -45,8 +45,19 @@ export interface ResumenTurno {
   totales: TotalesCaja;
 }
 
+/** Llave de pago del gimnasio (la define la web). `qr` es la imagen lista para mostrar, o null si aún no se baja. */
+export interface LlavePago {
+  id: string;
+  tipo: 'nequi' | 'daviplata' | 'breb' | 'llave' | string;
+  valor: string;
+  titular: string | null;
+  metodo: string | null;
+  qr: string | null;
+}
+
 export interface DatosMostrador {
   metodos_pago: string[];
+  llaves_pago: LlavePago[];
   precio_pase_dia: number | null;
   precio_pase_clase: number | null;
   permitir_descuentos: boolean;

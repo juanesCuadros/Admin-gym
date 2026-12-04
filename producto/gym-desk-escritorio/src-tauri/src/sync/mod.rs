@@ -11,6 +11,7 @@ pub mod activacion;
 pub mod clientes;
 pub mod descarga;
 pub mod ingreso;
+pub mod llaves;
 pub mod motor;
 pub mod outbox;
 
@@ -18,6 +19,8 @@ pub mod outbox;
 mod pruebas_descarga;
 #[cfg(test)]
 mod pruebas_envio;
+#[cfg(test)]
+mod pruebas_llaves;
 #[cfg(test)]
 pub mod pruebas_util;
 

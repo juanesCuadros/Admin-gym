@@ -209,7 +209,7 @@ export const MembresiasCaja: React.FC<{
           <Button variant="outline" onClick={() => setConfirmando(false)} disabled={envio.enviando}>Volver</Button>
           <Button isLoading={envio.enviando} disabled={!pago.resultado} onClick={cobrar}>{renovar ? 'Confirmar renovación' : 'Confirmar venta'}</Button>
         </>}>
-        <PanelPago metodos={mostrador.metodos_pago} total={total} pago={pago} disabled={envio.enviando}
+        <PanelPago metodos={mostrador.metodos_pago} llaves={mostrador.llaves_pago} total={total} pago={pago} disabled={envio.enviando}
           detalle={`${c?.nombre ?? ''} · ${renovar ? `Renovar ${opciones?.membresia?.plan_nombre ?? 'plan'}` : plan?.nombre ?? ''}${venceNueva ? ` · hasta el ${fecha(venceNueva)}` : ''}`} />
         {envio.error && <MensajeError>{envio.error}</MensajeError>}
       </Modal>

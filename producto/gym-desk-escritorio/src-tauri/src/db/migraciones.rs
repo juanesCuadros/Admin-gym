@@ -18,6 +18,7 @@ const MIGRACIONES: &[(u32, &str, &str)] = &[
     (9, "puerta", include_str!("migraciones/0009_puerta.sql")),
     (10, "nota_cobros", include_str!("migraciones/0010_nota_cobros.sql")),
     (11, "revisiones", include_str!("migraciones/0011_revisiones.sql")),
+    (12, "llaves_pago", include_str!("migraciones/0012_llaves_pago.sql")),
 ];
 
 /// Cuántas migraciones trae esta versión.
