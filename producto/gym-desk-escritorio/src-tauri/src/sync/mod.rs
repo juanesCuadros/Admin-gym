@@ -8,6 +8,7 @@ pub mod suscripcion;
 pub mod transporte;
 
 pub mod activacion;
+pub mod alertas;
 pub mod clientes;
 pub mod descarga;
 pub mod ingreso;
@@ -21,6 +22,8 @@ mod pruebas_descarga;
 mod pruebas_envio;
 #[cfg(test)]
 mod pruebas_llaves;
+#[cfg(test)]
+mod pruebas_alertas;
 #[cfg(test)]
 pub mod pruebas_util;
 

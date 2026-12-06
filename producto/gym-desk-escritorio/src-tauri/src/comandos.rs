@@ -782,6 +782,27 @@ pub async fn caja_cuadre_mensual(estado: State<'_, EstadoApp>, mes: Option<Strin
     .map_err(|_| error_interno())?
 }
 
+/// Alertas internas que la persona con sesión puede ver, según su permiso. Salen de lo último que se descargó:
+/// funciona sin red (con la hora en que las calculó el servidor).
+#[tauri::command]
+pub fn alertas_listar(estado: State<'_, EstadoApp>) -> Resultado<crate::sync::alertas::AlertasVisibles> {
+    estado.con_base(|conn, sesion, ahora| {
+        let usuario = sesion.exigir_activa(conn, ahora)?;
+        crate::sync::alertas::visibles(conn, &usuario)
+    })
+}
+
+/// Marca una alerta como atendida. Exige conexión: sale a la red.
+#[tauri::command]
+pub async fn alertas_atender(estado: State<'_, EstadoApp>, clave: String, nota: Option<String>) -> Resultado<()> {
+    let (base, sesion, transporte, reloj) = (estado.base()?.clone(), estado.sesion.clone(), estado.transporte.clone(), estado.reloj.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::sync::alertas::atender(&base, &sesion, transporte.as_ref(), reloj.as_ref(), &clave, nota.as_deref())
+    })
+    .await
+    .map_err(|_| error_interno())?
+}
+
 /// Un error de la interfaz (React) al registro de la estación. Nunca falla: si no se puede anotar, se ignora.
 #[tauri::command]
 pub fn registrar_error_interfaz(codigo: String, mensaje: String) {

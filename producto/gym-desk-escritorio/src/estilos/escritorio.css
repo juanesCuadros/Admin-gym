@@ -1285,3 +1285,15 @@ button.gd-sync:hover {
   color: var(--info, #1d4ed8);
   border-bottom: 1px solid var(--info-border, rgba(37, 99, 235, 0.25));
 }
+
+/* Alertas internas en Inicio */
+.gd-alertas header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.gd-alertas header small { color: var(--text-secondary); }
+.gd-alertas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 240px; overflow-y: auto; }
+.gd-alerta { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--bg-surface-elevated, #f8fafc); border-left: 4px solid var(--border-default, #cbd5e1); }
+.gd-alerta.aviso { border-left-color: #d97706; }
+.gd-alerta.critica { border-left-color: #dc2626; }
+.gd-alerta > div { display: flex; flex-direction: column; min-width: 0; }
+.gd-alerta small { color: var(--text-secondary); }
+.gd-alerta button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-default, #cbd5e1); background: transparent; cursor: pointer; font-weight: 600; }
+.gd-alerta button:disabled { opacity: .5; cursor: not-allowed; }

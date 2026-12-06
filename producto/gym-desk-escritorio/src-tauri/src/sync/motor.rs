@@ -81,6 +81,7 @@ pub fn ciclo(base: &Mutex<Connection>, transporte: &dyn Transporte, reloj: &dyn 
     let descarga = descarga::descargar(base, transporte, reloj)?;
     subir_errores(base, transporte);
     super::llaves::bajar_qr_pendientes(base, transporte);
+    super::alertas::actualizar(base, transporte, reloj);
     Ok(ResultadoCiclo { envio, descarga })
 }
 
