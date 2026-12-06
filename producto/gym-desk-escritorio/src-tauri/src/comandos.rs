@@ -782,6 +782,28 @@ pub async fn caja_cuadre_mensual(estado: State<'_, EstadoApp>, mes: Option<Strin
     .map_err(|_| error_interno())?
 }
 
+/// Estado de la factura de un cobro (para el recibo). Si el cobro pidió factura y hay red, primero sube lo pendiente y
+/// pide transmitirla, para que el recibo salga con el número y el QR; sin red queda "en trámite".
+#[tauri::command]
+pub async fn factura_de_cobro(estado: State<'_, EstadoApp>, cobro_id: String, resolver: bool) -> Resultado<caja::factura::EstadoFactura> {
+    let (base, sesion, transporte, reloj) = (estado.base()?.clone(), estado.sesion.clone(), estado.transporte.clone(), estado.reloj.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let conn = base.lock().map_err(|_| error_interno())?;
+            sesion.lock().map_err(|_| error_interno())?.exigir_activa(&conn, reloj.ahora())?;
+        }
+        if resolver {
+            // Sin red o con error, no importa: el recibo dice "en trámite" y la sincronización sigue sola.
+            let _ = crate::sync::motor::enviar_pendientes(&base, transporte.as_ref(), reloj.as_ref());
+            crate::sync::facturas::transmitir_pendientes(&base, transporte.as_ref());
+        }
+        let conn = base.lock().map_err(|_| error_interno())?;
+        caja::factura::estado_de_cobro(&conn, &cobro_id)
+    })
+    .await
+    .map_err(|_| error_interno())?
+}
+
 /// Alertas internas que la persona con sesión puede ver, según su permiso. Salen de lo último que se descargó:
 /// funciona sin red (con la hora en que las calculó el servidor).
 #[tauri::command]

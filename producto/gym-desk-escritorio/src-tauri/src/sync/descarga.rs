@@ -86,7 +86,7 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         tx.execute_batch(
             "DELETE FROM gimnasio; DELETE FROM permisos_rol; DELETE FROM planes; DELETE FROM productos;
              DELETE FROM deportistas; DELETE FROM membresias; DELETE FROM congelamientos; DELETE FROM pases_dia;
-             DELETE FROM revisiones; DELETE FROM llaves_pago;
+             DELETE FROM revisiones; DELETE FROM llaves_pago; DELETE FROM facturacion_config; DELETE FROM facturas;
              UPDATE staff_local SET activo = 0, eliminado = 1;
              UPDATE sync_estado SET descarga_inicial_completa = 0 WHERE id = 1;",
         )?;
@@ -224,11 +224,37 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         )?;
         total += 1;
     }
+    // Facturación electrónica (sin credenciales): si el gimnasio puede facturar, el IVA por tipo y el código DIAN de cada medio.
+    for f in filas(r, "facturacion") {
+        tx.execute(
+            "INSERT OR REPLACE INTO facturacion_config (id, activa, ambiente, nit, razon_social, impuestos, medios_dian, faltantes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                obligatorio(f, "id")?, booleano(f, "activa"), texto(f, "ambiente"), texto(f, "nit"), texto(f, "razon_social"),
+                f["impuestos"].to_string(), f["medios_dian"].to_string(), f["faltantes"].to_string(),
+            ],
+        )?;
+        total += 1;
+    }
+    // Las facturas de los últimos días: el estado de lo que se pidió desde aquí o desde la web.
+    for f in filas(r, "facturas") {
+        tx.execute(
+            "INSERT OR REPLACE INTO facturas (id, venta_id, pago_membresia_id, estado, numero, cufe, qr_url, public_url, motivo, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                obligatorio(f, "id")?, texto(f, "venta_id"), texto(f, "pago_membresia_id"), obligatorio(f, "estado")?, texto(f, "numero"),
+                texto(f, "cufe"), texto(f, "qr_url"), texto(f, "public_url"), texto(f, "motivo"), instante_normalizado(f, "created_at"),
+            ],
+        )?;
+        total += 1;
+    }
     // Lo cobrado aquí que aún no llegó al servidor no se deshace con la descarga.
     crate::caja::membresias::reaplicar_sin_subir(&tx)?;
 
     // Un pase de día solo sirve el día en que se pagó: los viejos ya no hacen falta.
     tx.execute("DELETE FROM pases_dia WHERE created_at < ?1", [a_texto(ahora - chrono::Duration::days(3))])?;
+    // Las facturas viejas ya no hacen falta aquí (el servidor las guarda): se conservan 15 días.
+    tx.execute("DELETE FROM facturas WHERE created_at < ?1", [a_texto(ahora - chrono::Duration::days(15))])?;
 
     for e in r["eliminados"].as_array().into_iter().flatten() {
         let id = obligatorio(e, "id")?;

@@ -189,7 +189,7 @@ mod pruebas {
         let conn = preparar(dir.path(), &ProtectorDePrueba, ahora).unwrap();
         // Simula la versión anterior: le falta la última migración.
         conn.execute("DELETE FROM _migraciones WHERE numero = (SELECT max(numero) FROM _migraciones)", []).unwrap();
-        conn.execute_batch("DROP TABLE IF EXISTS alertas_cache;").unwrap();
+        conn.execute_batch("DROP TABLE IF EXISTS facturas_solicitadas; DROP TABLE IF EXISTS facturas; DROP TABLE IF EXISTS facturacion_config;").unwrap();
         drop(conn);
         assert!(listar(dir.path()).unwrap().iter().all(|r| r.motivo != "actualizacion"), "una base nueva no se respalda al crearla");
 

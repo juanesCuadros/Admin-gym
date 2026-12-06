@@ -78,6 +78,7 @@ pub struct ResultadoCiclo {
 /// Un ciclo completo: enviar, descargar y subir el registro de errores.
 pub fn ciclo(base: &Mutex<Connection>, transporte: &dyn Transporte, reloj: &dyn Reloj) -> Result<ResultadoCiclo, ErrorTransporte> {
     let envio = enviar_pendientes(base, transporte, reloj)?;
+    super::facturas::transmitir_pendientes(base, transporte);
     let descarga = descarga::descargar(base, transporte, reloj)?;
     subir_errores(base, transporte);
     super::llaves::bajar_qr_pendientes(base, transporte);

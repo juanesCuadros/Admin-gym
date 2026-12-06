@@ -56,6 +56,11 @@ pub struct Peticion<'a> {
 pub trait Transporte: Send + Sync {
     fn enviar(&self, base: &str, peticion: Peticion<'_>) -> Result<Value, ErrorTransporte>;
 
+    /// Igual que `enviar`, con la cabecera `X-Idempotency-Key` (las rutas que la exigen). Por defecto la ignora.
+    fn enviar_con_clave(&self, base: &str, peticion: Peticion<'_>, _clave: &str) -> Result<Value, ErrorTransporte> {
+        self.enviar(base, peticion)
+    }
+
     /// Baja un archivo público (una imagen) de la API: `ruta` va bajo `/api/v1`, con su consulta si la trae.
     /// Devuelve el tipo de contenido y los bytes, con un tope de tamaño. Por defecto no está disponible.
     fn bajar_archivo(&self, _base: &str, _ruta: &str) -> Result<(String, Vec<u8>), ErrorTransporte> {
@@ -126,13 +131,26 @@ impl Transporte for TransporteHttp {
         Ok((tipo, bytes))
     }
 
+    fn enviar_con_clave(&self, base: &str, p: Peticion<'_>, clave: &str) -> Result<Value, ErrorTransporte> {
+        self.solicitar(base, p, Some(clave))
+    }
+
     fn enviar(&self, base: &str, p: Peticion<'_>) -> Result<Value, ErrorTransporte> {
+        self.solicitar(base, p, None)
+    }
+}
+
+impl TransporteHttp {
+    fn solicitar(&self, base: &str, p: Peticion<'_>, clave: Option<&str>) -> Result<Value, ErrorTransporte> {
         let url = format!("{}{}", base.trim_end_matches('/'), p.ruta);
         let mut req = match p.metodo {
             Metodo::Get => self.agente.get(&url),
             Metodo::Post => self.agente.post(&url),
         };
         req = req.set("X-GymDesk-Version", env!("CARGO_PKG_VERSION"));
+        if let Some(clave) = clave {
+            req = req.set("X-Idempotency-Key", clave);
+        }
         if let Some(token) = p.token {
             req = req.set("Authorization", &format!("Bearer {token}"));
         }

@@ -20,6 +20,7 @@ use crate::sesion::UsuarioSesion;
 use crate::sync::outbox;
 
 pub mod cuadre;
+pub mod factura;
 pub mod membresias;
 #[cfg(test)]
 mod pruebas;
@@ -330,6 +331,8 @@ pub struct DatosMostrador {
     pub metodos_pago: Vec<String>,
     /// Llaves de pago del gimnasio (Nequi, Daviplata, Bre-B…), en el orden que definió la web.
     pub llaves_pago: Vec<LlavePago>,
+    /// El gimnasio puede facturar (la web lo habilitó y no le falta nada): se ofrece "Factura electrónica".
+    pub facturacion_activa: bool,
     pub precio_pase_dia: Option<i64>,
     pub precio_pase_clase: Option<i64>,
     pub permitir_descuentos: bool,
@@ -394,6 +397,7 @@ pub fn datos_mostrador(conn: &Connection, usuario: &UsuarioSesion) -> Resultado<
     Ok(DatosMostrador {
         metodos_pago: metodos,
         llaves_pago: llaves_pago(conn)?,
+        facturacion_activa: factura::facturacion_activa(conn)?,
         precio_pase_dia: g.precio_pase_dia,
         precio_pase_clase: g.precio_pase_clase,
         permitir_descuentos: g.permitir_descuentos,
@@ -473,6 +477,9 @@ pub struct NuevaVenta {
     /// Lo que anota quien cobra (opcional, hasta 300 letras).
     #[serde(default)]
     pub nota: Option<String>,
+    /// Solo cuando el cliente pide factura electrónica: sus datos (E-45).
+    #[serde(default)]
+    pub factura: Option<factura::ClienteFactura>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -693,10 +700,20 @@ pub fn registrar_venta(conn: &Connection, ahora: DateTime<Utc>, usuario: &Usuari
     let Cobro { tipo_medio, metodo, pagos, valor_recibido, cambio } =
         resolver_cobro(venta.metodo.as_deref(), venta.pagos.as_deref(), total, venta.valor_recibido)?;
     let nota = validar_nota(venta.nota.as_deref())?;
+    // Factura: se valida ahora, con el cliente en el mostrador, para que no quede un cobro sin poder facturarse.
+    let factura = match &venta.factura {
+        Some(c) => {
+            let c = factura::validar_cliente(c)?;
+            let tipos: Vec<&str> = items.iter().map(|i| factura::clave_impuesto(&i.tipo)).collect();
+            factura::exigir_facturable(conn, &tipos, &factura::medios_usados(&metodo, &pagos))?;
+            Some(c)
+        }
+        None => None,
+    };
 
     let ts = a_texto(ahora);
     let tx = conn.unchecked_transaction()?;
-    let payload = json!({
+    let mut payload = json!({
         "turno_id": turno.id,
         "deportista_id": cliente.as_ref().map(|c| c.0.clone()),
         "items": items.iter().map(|i| json!({
@@ -710,6 +727,9 @@ pub fn registrar_venta(conn: &Connection, ahora: DateTime<Utc>, usuario: &Usuari
         "valor_recibido": valor_recibido,
         "nota": nota,
     });
+    if let Some(c) = &factura {
+        payload["factura"] = json!({ "cliente": c });
+    }
     let id = outbox::encolar(&tx, ahora, "venta", Some(&usuario.id), std::slice::from_ref(&turno.id), &payload)?;
     tx.execute(
         "INSERT INTO caja_ventas (id, turno_id, deportista_id, deportista_nombre, total, tipo_medio, metodo, valor_recibido, cambio,
@@ -720,6 +740,9 @@ pub fn registrar_venta(conn: &Connection, ahora: DateTime<Utc>, usuario: &Usuari
             cambio, usuario.id, ts, fecha_negocio(ahora).to_string(), nota,
         ],
     )?;
+    if let Some(c) = &factura {
+        factura::registrar_solicitud(&tx, &id, "venta", c, &ts)?;
+    }
     for i in &items {
         tx.execute(
             "INSERT INTO caja_venta_items (venta_id, tipo, producto_id, descripcion, cantidad, precio_lista, precio_cobrado, subtotal, motivo_descuento)

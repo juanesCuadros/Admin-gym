@@ -149,6 +149,12 @@ pub fn aplicar_resultados(conn: &Connection, ahora: DateTime<Utc>, lote: &[Opera
              WHERE id = ?7 AND estado = 'enviando'",
             params![estado, codigo, mensaje, r.to_string(), resuelta, ts, id],
         )?;
+        // Si el cobro pidió factura y el servidor la creó, se guarda su id para transmitirla.
+        if resuelta {
+            if let Some(factura_id) = r["datos"]["factura_id"].as_str() {
+                tx.execute("UPDATE facturas_solicitadas SET factura_id = ?1 WHERE cobro_id = ?2 AND factura_id IS NULL", params![factura_id, id])?;
+            }
+        }
         let es_venta = lote.iter().any(|o| o.id == id && o.cuerpo["tipo"] == "venta");
         if cambiadas == 1 && resuelta && es_venta {
             crate::caja::stock_confirmado(&tx, id)?;

@@ -94,6 +94,7 @@ pub fn run() {
             comandos::caja_movimientos,
             comandos::caja_cierre_diario,
             comandos::caja_cuadre_mensual,
+            comandos::factura_de_cobro,
             comandos::alertas_listar,
             comandos::alertas_atender,
             comandos::registrar_error_interfaz,
