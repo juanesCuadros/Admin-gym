@@ -1297,3 +1297,16 @@ button.gd-sync:hover {
 .gd-alerta small { color: var(--text-secondary); }
 .gd-alerta button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-default, #cbd5e1); background: transparent; cursor: pointer; font-weight: 600; }
 .gd-alerta button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Factura electrónica al cobrar y en el recibo */
+.gd-factura { display: grid; gap: 8px; margin-top: 10px; }
+.gd-factura-pide { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.gd-factura-campos { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px 10px; padding: 12px; border-radius: 12px; background: var(--bg-surface-elevated, #f8fafc); }
+.gd-factura-campos label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gd-factura-campos label.ancha { grid-column: 1 / -1; }
+.gd-factura-campos label.dv input { width: 52px; }
+.gd-factura-campos span { font-size: .78rem; font-weight: 600; color: var(--text-secondary); }
+.gd-factura-campos input, .gd-factura-campos select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-default, #cbd5e1); background: var(--bg-surface, #fff); color: inherit; font: inherit; }
+.gd-recibo-factura { text-align: center; display: grid; gap: 4px; justify-items: center; }
+.gd-recibo-factura img { width: 120px; height: 120px; }
+.gd-recibo-factura .cufe { font-size: .62rem; word-break: break-all; }
