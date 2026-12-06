@@ -33,7 +33,10 @@ El contrato de facturación, llave y alertas lo fija la línea web en `c4-web/do
 | Registro de errores | Hecho: archivo con rotación, `POST /sync/errores`, migración 101, "Copiar diagnóstico" |
 | Respaldo local | Hecho: antes de migrar y diario, verificado, 7 + 3 |
 | Actualización automática | Hecho en código; falta la llave de firma (la genera Juan, ver `scripts/publicar-version.ps1`) |
-| Facturación, llave de pago, alertas | Esperan el backend de la línea web |
+| Llave de pago (paso 9) | Hecho: lista de llaves, QR guardado, al cobrar y en todos los recibos (migración 0012) |
+| Alertas (paso 10) | Hecho: al abrir la app, filtradas por permiso, sin red muestran las últimas (migración 0013) |
+| Factura electrónica (paso 11, E-45) | Hecho en código con el contrato final de la web (§5.1), no el propuesto en §3 (migración 0014). **Falta probar contra el sandbox de Factus** y confirmar con el contador la factura sin red |
+| ALCANCE (paso 12) | Hecho: E-44 a E-48 y §8 |
 
 Base: `ALCANCE_APP_ESCRITORIO.md` (E-01 a E-43, fases y §5.1), `ESPECIFICACION_APP_ESCRITORIO.md`, `AGENTS.md`,
 `00_decisiones-consolidacion.md` (P-11, P-13, P-19) y el código de `producto/gym-desk-escritorio` y de
