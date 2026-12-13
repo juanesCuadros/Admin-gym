@@ -36,6 +36,7 @@ import {
   filasIniciales,
   mediosDeFilas,
   repartoCompleto,
+  metodoAlElegirTipo,
   tipoMedioDe,
 } from '../../components/ui/PagoDividido';
 import type { ProductoResponse } from '../../types/inventario.types';
@@ -797,7 +798,11 @@ export const PuntoDeVentaPage: React.FC = () => {
                     label="Método de pago"
                     value={metodo}
                     maxLength={50}
-                    onChange={(e) => setMetodo(e.target.value)}
+                    placeholder="Ej. Nequi, tarjeta"
+                    onChange={(e) => {
+                      setMetodo(e.target.value);
+                      if (e.target.value.trim()) setTipoMedioManual(tipoMedioDe(e.target.value));
+                    }}
                     error={metodoVacio ? 'Escribe el método de pago.' : undefined}
                   />
                   <div className="form-group" role="radiogroup" aria-label="Tipo de medio">
@@ -815,7 +820,10 @@ export const PuntoDeVentaPage: React.FC = () => {
                           role="radio"
                           aria-checked={tipoMedioManual === valor}
                           className={tipoMedioManual === valor ? 'active' : ''}
-                          onClick={() => setTipoMedioManual(valor)}
+                          onClick={() => {
+                            setTipoMedioManual(valor);
+                            setMetodo((actual) => metodoAlElegirTipo(actual, valor));
+                          }}
                         >
                           {texto}
                         </button>

@@ -6,7 +6,7 @@ import { myGymService } from '../../api/myGym.service';
 import { ApiError, toApiError } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCajaTurno } from '../../contexts/CajaTurnoContext';
-import { FilaMedio, PagoDividido, efectivoDeFilas, filasIniciales, mediosDeFilas, repartoCompleto, tipoMedioDe } from '../../components/ui/PagoDividido';
+import { FilaMedio, PagoDividido, efectivoDeFilas, filasIniciales, mediosDeFilas, metodoAlElegirTipo, repartoCompleto, tipoMedioDe } from '../../components/ui/PagoDividido';
 import { Drawer } from '../../components/ui/Drawer';
 import { Button } from '../../components/ui/Button';
 import { Input, Select } from '../../components/ui/Input';
@@ -393,14 +393,22 @@ export const CobroMembresiaModal: React.FC<CobroMembresiaModalProps> = ({ destin
                   label="Método de pago"
                   value={metodo}
                   maxLength={50}
-                  onChange={(e) => setMetodo(e.target.value)}
+                  placeholder="Ej. Nequi, tarjeta"
+                  onChange={(e) => {
+                    setMetodo(e.target.value);
+                    if (e.target.value.trim()) setTipoMedioManual(tipoMedioDe(e.target.value));
+                  }}
                   error={!metodo.trim() ? 'Escribe el método de pago.' : undefined}
                 />
                 <Select
                   id="cobro-tipo-medio"
                   label="Tipo de medio"
                   value={tipoMedioManual}
-                  onChange={(e) => setTipoMedioManual(e.target.value as 'efectivo' | 'otro')}
+                  onChange={(e) => {
+                    const tipo = e.target.value as 'efectivo' | 'otro';
+                    setTipoMedioManual(tipo);
+                    setMetodo((actual) => metodoAlElegirTipo(actual, tipo));
+                  }}
                   options={[
                     { value: 'efectivo', label: 'Efectivo' },
                     { value: 'otro', label: 'Otro medio' },
