@@ -88,11 +88,20 @@ La estación decide el ingreso con una copia en Rust de la regla del servidor. D
 | `src-tauri/src/sync/descarga.rs` | Descarga por rondas; se aplica reemplazando por id |
 | `src-tauri/src/sync/outbox.rs`, `motor.rs` | Cola de envío y ciclo de sincronización con reintentos |
 | `src-tauri/src/sync/suscripcion.rs` | Aviso y bloqueo del servicio, calculados en la estación |
+| `src-tauri/src/sync/llaves.rs`, `alertas.rs`, `facturas.rs` | QR de las llaves de pago, alertas internas por permiso y transmisión de facturas |
+| `src-tauri/src/caja/factura.rs` | Datos del comprador, validación antes de cobrar con factura y estado de la factura de un cobro |
+| `src-tauri/src/actualizacion.rs`, `db/respaldo.rs`, `registro.rs` | Actualización firmada, respaldo de la base local y registro de errores |
 | `src-tauri/src/auditoria.rs` | Auditoría local con cadena de hash; cada evento se encola para subir |
 | `src-tauri/src/reloj.rs` | Hora de la estación; la fecha de negocio es la de America/Bogota |
 
 Los componentes base (`Button`, `Input`, `Badge`, avisos) y los estilos se importan de `gym-jefe-web` con el alias
 `@web`; no se copian.
+
+## Facturación, llaves de pago y alertas (línea de diciembre)
+
+Las define la web (`c4-web`, contrato en `docs/PLAN-LINEA-WEB-2026-12.md` §5.1); la estación solo las pide, las guarda y
+las muestra. La factura **la emite siempre el servidor**: la estación nunca habla con Factus ni guarda sus credenciales.
+Probarlo de punta a punta necesita la API de `c4-web` y, para facturar de verdad, las credenciales del sandbox de Factus.
 
 ## Datos en el equipo
 

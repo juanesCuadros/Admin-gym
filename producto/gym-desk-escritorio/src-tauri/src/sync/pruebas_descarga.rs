@@ -304,5 +304,40 @@ fn al_actualizar_a_esta_version_la_estacion_vuelve_a_descargar_todo() {
     let (_dir, conn) = base_temporal();
     let cursor: Option<String> = conn.query_row("SELECT cursor FROM sync_estado WHERE id = 1", [], |f| f.get(0)).unwrap();
     assert_eq!(cursor, None);
-    assert_eq!(contar(&conn, "_migraciones"), 11);
+    assert_eq!(contar(&conn, "_migraciones") as usize, crate::db::migraciones::total());
+}
+
+#[test]
+fn lo_que_el_jefe_reviso_en_la_web_deja_de_pedir_atencion_en_la_estacion() {
+    let (_dir, conn) = base_temporal();
+    let ts = "2026-12-02T15:00:00.000Z";
+    conn.execute(
+        "INSERT INTO sync_outbox (id, tipo, idempotency_key, ocurrida_en, payload, estado, creada_en)
+         VALUES ('op-1', 'venta', 'gd-op-1', ?1, '{}', 'pendiente_revision', ?1)",
+        [ts],
+    )
+    .unwrap();
+    assert_eq!(crate::sync::outbox::conteos(&conn).unwrap().por_revisar, 1);
+
+    let fila = |estado: &str| {
+        json!({ "id": "rev-1", "operacion_id": "op-1", "motivo_codigo": "PRECIO_DISTINTO", "motivo": "Precio viejo",
+                "estado_revision": estado, "resolucion": if estado == "revisado" { json!("aplicar") } else { json!(null) },
+                "revisado_por_nombre": if estado == "revisado" { json!("Juan") } else { json!(null) },
+                "revisado_en": if estado == "revisado" { json!("2026-12-02T16:00:00+00:00") } else { json!(null) },
+                "nota_revision": if estado == "revisado" { json!("Se acepta") } else { json!(null) } })
+    };
+    aplicar_pagina(&conn, reloj().ahora(), &pagina("c1", false, json!({ "revisiones": [fila("pendiente_revision")] }))).unwrap();
+    assert_eq!(crate::sync::outbox::conteos(&conn).unwrap().por_revisar, 1, "pendiente en el servidor: sigue por revisar");
+
+    aplicar_pagina(&conn, reloj().ahora(), &pagina("c2", false, json!({ "revisiones": [fila("revisado")] }))).unwrap();
+    assert_eq!(contar(&conn, "revisiones"), 1, "se reemplaza por id");
+    assert_eq!(crate::sync::outbox::conteos(&conn).unwrap().por_revisar, 0);
+    let pendientes = crate::sync::outbox::listar(&conn, false, 20, 0).unwrap();
+    assert!(pendientes.items.iter().all(|i| i.id != "op-1"), "ya no aparece entre lo que pide atención");
+    let historial = crate::sync::outbox::listar(&conn, true, 20, 0).unwrap();
+    let item = &historial.items[0];
+    assert_eq!(
+        (item.estado.as_str(), item.resolucion.as_deref(), item.revisado_por_nombre.as_deref(), item.nota_revision.as_deref()),
+        ("pendiente_revision", Some("aplicar"), Some("Juan"), Some("Se acepta"))
+    );
 }

@@ -81,14 +81,14 @@ pub struct ProtectorDpapi;
 impl ProtectorClave for ProtectorDpapi {
     fn proteger(&self, datos: &[u8]) -> Resultado<Vec<u8>> {
         dpapi::transformar(datos, true).map_err(|e| {
-            eprintln!("[dpapi] proteger: {e}");
+            crate::registro::error("clave", "DPAPI_PROTEGER", &e.to_string());
             ErrorApp::nuevo("CLAVE_BASE_NO_SE_PUDO_GUARDAR", "Windows no permitió proteger la clave de cifrado de esta estación.")
         })
     }
 
     fn desproteger(&self, datos: &[u8]) -> Resultado<Vec<u8>> {
         dpapi::transformar(datos, false).map_err(|e| {
-            eprintln!("[dpapi] desproteger: {e}");
+            crate::registro::error("clave", "DPAPI_DESPROTEGER", &e.to_string());
             clave_ilegible()
         })
     }

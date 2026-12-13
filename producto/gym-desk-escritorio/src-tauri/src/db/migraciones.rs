@@ -18,7 +18,27 @@ const MIGRACIONES: &[(u32, &str, &str)] = &[
     (9, "puerta", include_str!("migraciones/0009_puerta.sql")),
     (10, "nota_cobros", include_str!("migraciones/0010_nota_cobros.sql")),
     (11, "credenciales", include_str!("migraciones/0011_credenciales.sql")),
+    (12, "revisiones", include_str!("migraciones/0012_revisiones.sql")),
+    (13, "llaves_pago", include_str!("migraciones/0013_llaves_pago.sql")),
+    (14, "alertas_cache", include_str!("migraciones/0014_alertas_cache.sql")),
+    (15, "facturas", include_str!("migraciones/0015_facturas.sql")),
 ];
+
+/// Cuántas migraciones trae esta versión.
+pub fn total() -> usize {
+    MIGRACIONES.len()
+}
+
+/// Migraciones de esta versión que la base todavía no tiene, y si la base ya traía alguna (no es nueva).
+pub fn pendientes(conn: &Connection) -> Resultado<(usize, bool)> {
+    let existe: bool =
+        conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_migraciones')", [], |f| f.get(0))?;
+    if !existe {
+        return Ok((MIGRACIONES.len(), false));
+    }
+    let hechas: i64 = conn.query_row("SELECT count(*) FROM _migraciones", [], |f| f.get(0))?;
+    Ok((MIGRACIONES.len().saturating_sub(hechas as usize), hechas > 0))
+}
 
 pub fn aplicar(conn: &mut Connection, ahora: &str) -> Resultado<u32> {
     conn.execute_batch(

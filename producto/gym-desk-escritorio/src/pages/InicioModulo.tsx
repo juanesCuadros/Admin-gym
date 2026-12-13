@@ -3,6 +3,7 @@ import { CalendarPlus, Dumbbell, LogIn, ShoppingCart, UserPlus, Users, Wallet } 
 import { formatCOP } from '@web/utils/formato';
 import { cajaService } from '../api/caja.service';
 import { ingresoService } from '../api/ingreso.service';
+import { AlertasPanel } from '../components/AlertasPanel';
 import type { EstadoCaja } from '../types/caja.types';
 import type { EstadoEstacion } from '../types/estacion.types';
 import type { ResumenIngresos } from '../types/ingreso.types';
@@ -60,6 +61,8 @@ export const InicioModulo: React.FC<{
           <p className="gd-inicio-fecha">{fecha} · {hora}</p>
         </div>
       </section>
+
+      <AlertasPanel enLinea={estacion.en_linea} />
 
       <section className="gd-inicio-kpis">
         <button type="button" onClick={() => irA('ingreso')}>

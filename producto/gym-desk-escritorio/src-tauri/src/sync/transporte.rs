@@ -55,7 +55,21 @@ pub struct Peticion<'a> {
 
 pub trait Transporte: Send + Sync {
     fn enviar(&self, base: &str, peticion: Peticion<'_>) -> Result<Value, ErrorTransporte>;
+
+    /// Igual que `enviar`, con la cabecera `X-Idempotency-Key` (las rutas que la exigen). Por defecto la ignora.
+    fn enviar_con_clave(&self, base: &str, peticion: Peticion<'_>, _clave: &str) -> Result<Value, ErrorTransporte> {
+        self.enviar(base, peticion)
+    }
+
+    /// Baja un archivo público (una imagen) de la API: `ruta` va bajo `/api/v1`, con su consulta si la trae.
+    /// Devuelve el tipo de contenido y los bytes, con un tope de tamaño. Por defecto no está disponible.
+    fn bajar_archivo(&self, _base: &str, _ruta: &str) -> Result<(String, Vec<u8>), ErrorTransporte> {
+        Err(ErrorTransporte::SinConexion("bajar archivos no está disponible".into()))
+    }
 }
+
+/// Tope de lo que se baja como archivo: un QR pesa unos KB.
+pub const TOPE_ARCHIVO: u64 = 1_000_000;
 
 /// Dirección de la API de un gimnasio. En producción siempre es su subdominio con HTTPS.
 /// Solo en compilaciones de desarrollo se puede apuntar a otra con `GYMDESK_API_URL`.
@@ -91,13 +105,52 @@ impl TransporteHttp {
 }
 
 impl Transporte for TransporteHttp {
+    fn bajar_archivo(&self, base: &str, ruta: &str) -> Result<(String, Vec<u8>), ErrorTransporte> {
+        use std::io::Read;
+        let url = format!("{}{}", base.trim_end_matches('/'), ruta);
+        let r = self.agente.get(&url).set("X-GymDesk-Version", env!("CARGO_PKG_VERSION")).call().map_err(|e| match e {
+            ureq::Error::Status(status, _) => ErrorTransporte::Servidor {
+                status,
+                codigo: "ARCHIVO_NO_DISPONIBLE".into(),
+                mensaje: "El servidor no tiene ese archivo.".into(),
+                detalles: None,
+            },
+            ureq::Error::Transport(t) => ErrorTransporte::SinConexion(t.to_string()),
+        })?;
+        let tipo = r.content_type().to_string();
+        let mut bytes = Vec::new();
+        r.into_reader().take(TOPE_ARCHIVO + 1).read_to_end(&mut bytes).map_err(|e| ErrorTransporte::SinConexion(e.to_string()))?;
+        if bytes.len() as u64 > TOPE_ARCHIVO {
+            return Err(ErrorTransporte::Servidor {
+                status: 0,
+                codigo: "ARCHIVO_MUY_GRANDE".into(),
+                mensaje: "El archivo es más grande de lo esperado.".into(),
+                detalles: None,
+            });
+        }
+        Ok((tipo, bytes))
+    }
+
+    fn enviar_con_clave(&self, base: &str, p: Peticion<'_>, clave: &str) -> Result<Value, ErrorTransporte> {
+        self.solicitar(base, p, Some(clave))
+    }
+
     fn enviar(&self, base: &str, p: Peticion<'_>) -> Result<Value, ErrorTransporte> {
+        self.solicitar(base, p, None)
+    }
+}
+
+impl TransporteHttp {
+    fn solicitar(&self, base: &str, p: Peticion<'_>, clave: Option<&str>) -> Result<Value, ErrorTransporte> {
         let url = format!("{}{}", base.trim_end_matches('/'), p.ruta);
         let mut req = match p.metodo {
             Metodo::Get => self.agente.get(&url),
             Metodo::Post => self.agente.post(&url),
         };
         req = req.set("X-GymDesk-Version", env!("CARGO_PKG_VERSION"));
+        if let Some(clave) = clave {
+            req = req.set("X-Idempotency-Key", clave);
+        }
         if let Some(token) = p.token {
             req = req.set("Authorization", &format!("Bearer {token}"));
         }

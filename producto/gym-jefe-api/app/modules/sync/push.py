@@ -45,6 +45,14 @@ class OperacionInvalida(Exception):
         self.codigo, self.mensaje = codigo, mensaje
 
 
+class OperacionRetenida(Exception):
+    """La operación es válida pero todavía no se puede registrar (le falta algo que la estación aún no envía).
+    No se guarda nada; la estación la vuelve a enviar en el siguiente ciclo. Nunca se descarta (E-16)."""
+
+    def __init__(self, codigo: str, mensaje: str):
+        self.codigo, self.mensaje = codigo, mensaje
+
+
 @dataclass
 class Revision:
     entidad: str
@@ -329,6 +337,9 @@ class PushService:
             except OperacionInvalida as e:
                 sin_resolver.add(op.id)
                 resultados.append(ResultadoOperacionDto(indice=indice, id=op.id, resultado="invalida", codigo=e.codigo, mensaje=e.mensaje))
+            except OperacionRetenida as e:
+                sin_resolver.add(op.id)
+                resultados.append(ResultadoOperacionDto(indice=indice, id=op.id, resultado="retenida", codigo=e.codigo, mensaje=e.mensaje))
             except IntegrityError:
                 # Otra petición registró la misma operación al tiempo: se responde con lo que quedó.
                 previa = await cls._buscar_previa(session, gym_id, op)

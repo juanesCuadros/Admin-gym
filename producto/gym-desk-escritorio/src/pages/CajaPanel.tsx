@@ -22,12 +22,14 @@ import { formatCOP, formatDocumento, formatHora } from '@web/utils/formato';
 import { cajaService } from '../api/caja.service';
 import { ingresoService } from '../api/ingreso.service';
 import { aErrorGymDesk } from '../api/tauri';
+import { FacturaCampos, useFactura } from '../components/FacturaCampos';
 import { PanelPago, usePago } from '../components/PanelPago';
 import { MensajeError } from '../components/Piezas';
 import { useEnvio } from '../hooks/useEnvio';
 import type { EstadoCaja, MovimientoCaja, NuevoItem, ProductoVenta, ResumenTurno, TipoLinea, VentaRegistrada } from '../types/caja.types';
 import type { ClienteEvaluado } from '../types/ingreso.types';
 import { CierreDiarioPanel } from './CierreDiarioPanel';
+import { CuadreMensualPanel } from './CuadreMensualPanel';
 
 const MOTIVO_MINIMO = 4;
 
@@ -106,7 +108,7 @@ export const CajaCerradaAviso: React.FC<{ estado: EstadoCaja; enLinea: boolean; 
 /** Módulo Caja: el turno (arqueo, egresos, movimientos, cierre) y el cierre diario. */
 export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
   const { estado, errorCarga, movimientos, cargar } = useCaja();
-  const [vista, setVista] = useState<'turno' | 'cierre'>('turno');
+  const [vista, setVista] = useState<'turno' | 'cierre' | 'mes'>('turno');
 
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220, borderRadius: 16, maxWidth: 980 }} />;
@@ -120,8 +122,13 @@ export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
         <button role="tab" aria-selected={vista === 'cierre'} className={vista === 'cierre' ? 'activa' : ''} onClick={() => setVista('cierre')}>
           Cierre diario
         </button>
+        <button role="tab" aria-selected={vista === 'mes'} className={vista === 'mes' ? 'activa' : ''} onClick={() => setVista('mes')}>
+          Cuadre del mes
+        </button>
       </div>
-      {vista === 'cierre' ? (
+      {vista === 'mes' ? (
+        <CuadreMensualPanel />
+      ) : vista === 'cierre' ? (
         <CierreDiarioPanel />
       ) : estado.turno ? (
         <TurnoAbierto turno={estado.turno} movimientos={movimientos} onCambio={cargar} />
@@ -350,6 +357,7 @@ export const Mostrador: React.FC<{
 
   const total = useMemo(() => lineas.reduce((acc, l) => acc + cobradoDe(l) * l.cantidad, 0), [lineas]);
   const pago = usePago(mostrador.metodos_pago, total, pagando);
+  const factura = useFactura(pagando, cliente ? { tipo_documento: cliente.tipo_documento, documento: cliente.documento, nombre: cliente.nombre } : null);
   const necesitaCliente = lineas.some((l) => l.tipo === 'pase_dia');
 
   const problema = (() => {
@@ -386,6 +394,7 @@ export const Mostrador: React.FC<{
         pagos: r.pagos,
         valor_recibido: r.valor_recibido,
         nota: r.nota,
+        factura: factura.resultado,
       });
       setLineas([]);
       setCliente(null);
@@ -509,10 +518,11 @@ export const Mostrador: React.FC<{
       <Modal isOpen={pagando} onClose={() => !envio.enviando && setPagando(false)} title="Pago" maxWidth="560px"
         footer={<>
           <Button variant="outline" onClick={() => setPagando(false)} disabled={envio.enviando}>Volver</Button>
-          <Button isLoading={envio.enviando} disabled={!pago.resultado} onClick={cobrar}>Confirmar venta</Button>
+          <Button isLoading={envio.enviando} disabled={!pago.resultado || factura.problema !== null} onClick={cobrar}>Confirmar venta</Button>
         </>}>
-        <PanelPago metodos={mostrador.metodos_pago} total={total} pago={pago} disabled={envio.enviando}
+        <PanelPago metodos={mostrador.metodos_pago} llaves={mostrador.llaves_pago} total={total} pago={pago} disabled={envio.enviando}
           detalle={`${lineas.reduce((n, l) => n + l.cantidad, 0)} artículo(s)${cliente ? ` · ${cliente.nombre}` : ''}`} />
+        {mostrador.facturacion_activa && <FacturaCampos factura={factura} disabled={envio.enviando} />}
         {envio.error && <MensajeError>{envio.error}</MensajeError>}
       </Modal>
     </section>

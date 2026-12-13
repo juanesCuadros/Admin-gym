@@ -200,6 +200,9 @@ pub struct NuevoCobroMembresia {
     pub valor_recibido: Option<i64>,
     #[serde(default)]
     pub nota: Option<String>,
+    /// Solo cuando el cliente pide factura electrónica: sus datos (E-45).
+    #[serde(default)]
+    pub factura: Option<super::factura::ClienteFactura>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -267,6 +270,14 @@ pub fn cobrar(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, 
     let Cobro { tipo_medio, metodo, pagos, valor_recibido, cambio } =
         resolver_cobro(c.metodo.as_deref(), c.pagos.as_deref(), cobrado, c.valor_recibido)?;
     let nota = super::validar_nota(c.nota.as_deref())?;
+    let factura = match &c.factura {
+        Some(cliente) => {
+            let cliente = super::factura::validar_cliente(cliente)?;
+            super::factura::exigir_facturable(conn, &["membresia"], &super::factura::medios_usados(&metodo, &pagos))?;
+            Some(cliente)
+        }
+        None => None,
+    };
 
     let ts = a_texto(ahora);
     let medios_json: Vec<_> = pagos.iter().map(|p| json!({ "metodo": p.metodo, "tipo_medio": p.tipo_medio, "monto": p.monto })).collect();
@@ -275,6 +286,9 @@ pub fn cobrar(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, 
         "precio_lista": lista, "precio_cobrado": cobrado, "motivo_descuento": motivo,
         "tipo_medio": tipo_medio, "metodo": metodo, "pagos": medios_json, "valor_recibido": valor_recibido, "nota": nota,
     });
+    if let Some(cliente) = &factura {
+        payload["factura"] = json!({ "cliente": cliente });
+    }
     let tipo_op = if tipo == "venta" {
         payload["plan_id"] = json!(plan_id);
         payload["fecha_inicio"] = json!(inicio);
@@ -305,6 +319,9 @@ pub fn cobrar(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, 
         )?;
     }
     aplicar_a_membresia(&tx, &id)?;
+    if let Some(cliente) = &factura {
+        super::factura::registrar_solicitud(&tx, &id, "pago_membresia", cliente, &ts)?;
+    }
     auditoria::registrar(
         &tx,
         ahora,

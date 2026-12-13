@@ -72,6 +72,14 @@ _TABLAS: List[tuple] = [
     ("facturas", "facturas_electronicas", "uuid", """
         id, venta_id, pago_membresia_id, estado, numero, cufe, qr_url, public_url, motivo, created_at
     """, "AND created_at >= now() - interval '2 days'"),
+    # Fase 3B (parte 2) · lo que esta estación dejó por revisar y cómo lo resolvió el Jefe (E-34).
+    ("revisiones", "sync_revisiones", "uuid", """
+        id,
+        (SELECT o.operacion_id FROM platform.sync_operaciones o WHERE o.id = platform.sync_revisiones.operacion_id) AS operacion_id,
+        motivo_codigo, motivo, estado_revision, resolucion,
+        (SELECT s.nombre FROM platform.staff s WHERE s.id = platform.sync_revisiones.revisado_por) AS revisado_por_nombre,
+        revisado_en, nota_revision
+    """, "AND estacion_id = :e"),
 ]
 
 
@@ -160,6 +168,8 @@ class PullService:
             filtro_extra = resto[0] if resto else ""
             filtro_gym = "id = :g" if tabla == "tenant" else "gimnasio_id = :g"
             params: Dict[str, Any] = {"g": gym_id, "desde": estado["d"], "n": restante + 1}
+            if ":e" in filtro_extra:
+                params["e"] = estacion.id
             pagina = ""
             if ultimo is not None:
                 pagina = f"AND (sync_xid, id) > (:ux, CAST(:uid AS {tipo_id}))"

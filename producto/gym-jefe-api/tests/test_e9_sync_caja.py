@@ -202,16 +202,31 @@ async def test_cierre_forzado_y_lo_que_la_estacion_sigue_cobrando(cliente: Async
     e = egreso(jefe["id"], t, 2000)
     c = cerrar(jefe["id"], t, contado=20000, esperado=20000)
     res = await enviar(cliente, he, v, e, c)
-    assert [r["resultado"] for r in res] == ["pendiente_revision"] * 3
-    assert {r["revision"]["motivo_codigo"] for r in res} == {"TURNO_CERRADO_EN_SERVIDOR"}
-    # Nada se perdió: la venta y el egreso están en el turno de la estación, y el cierre forzado no cambió.
-    assert (await sql(gym.id, "SELECT count(*) n FROM platform.ventas WHERE turno_id = :t", {"t": t["id"]}))[0]["n"] == 1
-    assert (await sql(gym.id, "SELECT count(*) n FROM platform.egresos_caja WHERE turno_id = :t", {"t": t["id"]}))[0]["n"] == 1
+    # E-42: el turno cerrado no se toca. La venta y el egreso esperan el siguiente turno de la estación.
+    assert [r["resultado"] for r in res] == ["retenida", "retenida", "pendiente_revision"], res
+    assert {res[0]["codigo"], res[1]["codigo"]} == {"ESPERA_SIGUIENTE_TURNO"}
+    assert res[2]["revision"]["motivo_codigo"] == "TURNO_CERRADO_EN_SERVIDOR"
+    assert (await sql(gym.id, "SELECT count(*) n FROM platform.ventas"))[0]["n"] == 0
+    assert (await sql(gym.id, "SELECT count(*) n FROM platform.sync_operaciones WHERE operacion_id IN (:v, :e)",
+                      {"v": v["id"], "e": e["id"]}))[0]["n"] == 0
     fila = (await sql(gym.id, "SELECT cierre_forzado, efectivo_contado FROM platform.turnos_caja WHERE id = :t", {"t": t["id"]}))[0]
     assert fila["cierre_forzado"] is True and fila["efectivo_contado"] is None
-    # Las tres revisiones son de la misma transacción (mismo created_at): se busca la del cierre por su detalle.
     cierre = [r for r in await _revisiones(gym.id) if "efectivo_contado_estacion" in r["detalle"]]
     assert len(cierre) == 1 and cierre[0]["detalle"]["efectivo_contado_estacion"] == 20000
+
+    # La estación abre su siguiente turno: lo retenido se registra en él y queda por revisar. Nada se perdió.
+    t2 = abrir(jefe["id"], base=0)
+    res = await enviar(cliente, he, t2, v, e)
+    assert [r["resultado"] for r in res] == ["aplicada", "pendiente_revision", "pendiente_revision"], res
+    assert {r["revision"]["motivo_codigo"] for r in res[1:]} == {"TURNO_CERRADO_EN_SERVIDOR"}
+    assert res[1]["datos"]["turno_id"] == t2["id"] and res[2]["datos"]["turno_id"] == t2["id"]
+    assert (await sql(gym.id, "SELECT count(*) n FROM platform.ventas WHERE turno_id = :t", {"t": t["id"]}))[0]["n"] == 0
+    assert (await sql(gym.id, "SELECT count(*) n FROM platform.ventas WHERE turno_id = :t", {"t": t2["id"]}))[0]["n"] == 1
+    assert (await sql(gym.id, "SELECT count(*) n FROM platform.egresos_caja WHERE turno_id = :t", {"t": t2["id"]}))[0]["n"] == 1
+    rev = [r for r in await _revisiones(gym.id) if r["entidad"] == "ventas"][0]
+    assert rev["detalle"]["turnos_caja_id"] == t2["id"] and rev["detalle"]["turno_original_id"] == t["id"]
+    turno2 = await _resumen(cliente, hj, t2["id"])
+    assert float(turno2["ventas_efectivo"]) == 12000 and float(turno2["egresos_efectivo"]) == 2000
 
 
 async def test_stock_negativo_precio_distinto_y_descuento_fuera_de_regla(cliente: AsyncClient, fabrica: Fabrica):

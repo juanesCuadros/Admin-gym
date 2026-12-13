@@ -2,6 +2,7 @@
 
 pub mod clave;
 pub mod migraciones;
+pub mod respaldo;
 
 use std::fs;
 use std::path::Path;
@@ -25,7 +26,7 @@ pub fn abrir(ruta: &Path, clave: &ClaveBase, ahora: DateTime<Utc>) -> Resultado<
 
     // SQLCipher no valida la clave hasta la primera lectura.
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |f| f.get::<_, i64>(0)).map_err(|e| {
-        eprintln!("[base local] no abre con la clave de la estación: {e}");
+        crate::registro::error("base", "BASE_LOCAL_NO_ABRE", &e.to_string());
         ErrorApp::nuevo(
             "BASE_LOCAL_NO_ABRE",
             "La base local de esta estación no se pudo abrir con su clave de cifrado. Contacta a soporte antes de reinstalar.",
@@ -33,6 +34,16 @@ pub fn abrir(ruta: &Path, clave: &ClaveBase, ahora: DateTime<Utc>) -> Resultado<
     })?;
 
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
+    // Una versión nueva de GymDesk trae migraciones: antes de aplicarlas, respaldo de la base como estaba.
+    // Si el respaldo falla queda anotado y la app sigue: atender no se detiene por un respaldo.
+    let (por_aplicar, base_con_datos) = migraciones::pendientes(&conn)?;
+    if por_aplicar > 0 && base_con_datos {
+        if let Some(dir) = ruta.parent() {
+            if let Err(e) = respaldo::respaldar(&conn, dir, clave, respaldo::Motivo::Actualizacion, ahora) {
+                crate::registro::error("respaldo", &e.codigo, &e.mensaje);
+            }
+        }
+    }
     migraciones::aplicar(&mut conn, &a_texto(ahora))?;
     asegurar_estacion(&conn, ahora)?;
     Ok(conn)
@@ -43,7 +54,9 @@ pub fn preparar(dir: &Path, protector: &dyn ProtectorClave, ahora: DateTime<Utc>
     fs::create_dir_all(dir)?;
     let ruta = dir.join(NOMBRE_BASE);
     let clave = clave::obtener_o_crear(dir, protector, ruta.exists())?;
-    abrir(&ruta, &clave, ahora)
+    let conn = abrir(&ruta, &clave, ahora)?;
+    respaldo::diario_si_toca(&conn, dir, &clave, ahora);
+    Ok(conn)
 }
 
 /// Crea la fila única de la estación la primera vez, con su auditoría.
@@ -142,7 +155,7 @@ pub mod pruebas {
         assert_eq!(id1, id2);
         assert_eq!(migraciones::aplicar(&mut segunda, "x").unwrap(), 0);
         let n: i64 = segunda.query_row("SELECT count(*) FROM _migraciones", [], |f| f.get(0)).unwrap();
-        assert_eq!(n, 11);
+        assert_eq!(n as usize, migraciones::total());
         let creaciones: i64 = segunda
             .query_row("SELECT count(*) FROM auditoria_local WHERE accion = 'CREAR_BASE_LOCAL'", [], |f| f.get(0))
             .unwrap();

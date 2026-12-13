@@ -15,11 +15,14 @@ use crate::sync::transporte::{ErrorTransporte, Peticion, Transporte};
 pub struct TransporteGuion {
     respuestas: Mutex<VecDeque<Result<Value, ErrorTransporte>>>,
     pub pedidos: Mutex<Vec<(String, Option<String>, Vec<(String, String)>, Option<Value>)>>,
+    /// Archivos que se pueden bajar, por ruta, y las rutas que se pidieron.
+    pub archivos: Mutex<Vec<(String, (String, Vec<u8>))>>,
+    pub archivos_pedidos: Mutex<Vec<String>>,
 }
 
 impl TransporteGuion {
     pub fn con(respuestas: Vec<Result<Value, ErrorTransporte>>) -> Self {
-        Self { respuestas: Mutex::new(respuestas.into()), pedidos: Mutex::default() }
+        Self { respuestas: Mutex::new(respuestas.into()), pedidos: Mutex::default(), archivos: Mutex::default(), archivos_pedidos: Mutex::default() }
     }
 
     pub fn agregar(&self, r: Result<Value, ErrorTransporte>) {
@@ -40,6 +43,11 @@ impl Transporte for TransporteGuion {
             p.cuerpo.cloned(),
         ));
         self.respuestas.lock().unwrap().pop_front().unwrap_or_else(|| Err(sin_conexion()))
+    }
+
+    fn bajar_archivo(&self, _base: &str, ruta: &str) -> Result<(String, Vec<u8>), ErrorTransporte> {
+        self.archivos_pedidos.lock().unwrap().push(ruta.to_string());
+        self.archivos.lock().unwrap().iter().find(|(r, _)| r == ruta).map(|(_, a)| a.clone()).ok_or_else(sin_conexion)
     }
 }
 

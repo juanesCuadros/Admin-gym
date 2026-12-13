@@ -107,7 +107,7 @@ fn error(codigo: &str, mensaje: &str) -> ErrorApp {
 }
 
 fn fallo(funcion: &str, r: c_int) -> ErrorApp {
-    eprintln!("[huella] {funcion} devolvió 0x{r:08X}");
+    crate::registro::error("huella", "LECTOR_HUELLA", &format!("{funcion} devolvió 0x{r:08X}"));
     ErrorApp::con_detalles(
         "LECTOR_HUELLA_ERROR",
         "El lector de huella no respondió. Revisa que esté conectado y vuelve a intentar.",

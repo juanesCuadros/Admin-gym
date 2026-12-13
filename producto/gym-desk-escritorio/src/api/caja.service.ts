@@ -1,5 +1,7 @@
 import type {
   CierreDiario,
+  EstadoFactura,
+  CuadreMensual,
   CobroMembresiaRegistrado,
   EgresoRegistrado,
   NuevoCobroMembresia,
@@ -28,4 +30,8 @@ export const cajaService = {
   cobrarMembresia: (cobro: NuevoCobroMembresia) => invocar<CobroMembresiaRegistrado>('caja_cobrar_membresia', { cobro }),
   movimientos: (turnoId?: string) => invocar<MovimientoCaja[]>('caja_movimientos', { turnoId: turnoId ?? null }),
   cierreDiario: (fecha?: string) => invocar<CierreDiario>('caja_cierre_diario', { fecha: fecha ?? null }),
+  /** Cuadre del mes (AAAA-MM). El del gimnasio exige conexión; el de la estación sale siempre. */
+  /** Estado de la factura de un cobro. Con `resolver`, y con red, sube lo pendiente y pide emitirla antes de responder. */
+  facturaDeCobro: (cobroId: string, resolver: boolean) => invocar<EstadoFactura>('factura_de_cobro', { cobroId, resolver }),
+  cuadreMensual: (mes?: string) => invocar<CuadreMensual>('caja_cuadre_mensual', { mes: mes ?? null }),
 };

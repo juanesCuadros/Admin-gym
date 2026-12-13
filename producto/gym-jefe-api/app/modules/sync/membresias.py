@@ -36,8 +36,7 @@ from app.modules.sync.caja import (
     _pct,
     _permiso_caja,
     _regla_descuento_actual,
-    _revision_turno_cerrado,
-    _turno_de_la_estacion,
+    _turno_para_movimiento,
     _unir,
 )
 from app.modules.sync.push import Contexto, Efecto, OperacionInvalida, Revision
@@ -158,7 +157,7 @@ async def renovar(ctx: Contexto) -> Efecto:
     staff = _exigir_staff(ctx, "La renovación")
     _validar_cobro(datos)
     gym_id = ctx.estacion.gimnasio_id
-    turno = await _turno_de_la_estacion(ctx, datos.turno_id)
+    turno, revision_turno = await _turno_para_movimiento(ctx, datos.turno_id, "una renovación")
     momento, revision_reloj = _hora(ctx, "pagos_membresia")
     dia = momento.astimezone(LOCAL_TZ).date()
 
@@ -181,7 +180,7 @@ async def renovar(ctx: Contexto) -> Efecto:
     if memb["deportista_id"] != datos.deportista_id:
         raise OperacionInvalida("PAYLOAD_INVALIDO", "La membresía renovada no es del cliente que dice la operación.")
 
-    revisiones: List[Optional[Revision]] = [_revision_turno_cerrado(ctx, turno, "una renovación")]
+    revisiones: List[Optional[Revision]] = [revision_turno]
     dep = {"id": memb["deportista_id"], "nombre": memb["dep_nombre"], "activo": memb["dep_activo"], "deleted_at": memb["dep_deleted_at"]}
     revisiones.append(_revision_deportista(ctx, dep, "le renovó la membresía"))
 
@@ -253,7 +252,7 @@ async def vender(ctx: Contexto) -> Efecto:
     staff = _exigir_staff(ctx, "La venta del plan")
     _validar_cobro(datos)
     gym_id = ctx.estacion.gimnasio_id
-    turno = await _turno_de_la_estacion(ctx, datos.turno_id)
+    turno, revision_turno = await _turno_para_movimiento(ctx, datos.turno_id, "una venta de plan")
     momento, revision_reloj = _hora(ctx, "pagos_membresia")
     dia = momento.astimezone(LOCAL_TZ).date()
 
@@ -277,7 +276,7 @@ async def vender(ctx: Contexto) -> Efecto:
     if res.first():
         raise OperacionInvalida("MEMBRESIA_YA_EXISTE", "El id de la membresía vendida ya está en uso.")
 
-    revisiones: List[Optional[Revision]] = [_revision_turno_cerrado(ctx, turno, "una venta de plan")]
+    revisiones: List[Optional[Revision]] = [revision_turno]
     revisiones.append(_revision_deportista(ctx, dict(dep), "le vendió un plan"))
     if not plan["activo"]:
         revisiones.append(Revision(

@@ -84,7 +84,7 @@ export const MembresiasPage: React.FC<{
               showToast('success', c.tipo === 'renovacion' ? 'Membresía renovada' : 'Plan vendido',
                 `${c.deportista_nombre} · ${c.plan_nombre} hasta el ${fecha(c.fecha_vencimiento_nueva)}${c.cambio ? ` · cambio ${formatCOP(c.cambio)}` : ''}`);
               setElegido(null);
-              setRecibo(reciboDeMembresia(c));
+              setRecibo(reciboDeMembresia(c, estado.mostrador.llaves_pago));
               void cargar();
               void cargarLista();
             }}
@@ -124,7 +124,7 @@ export const VentasPage: React.FC<{ estacion: EstadoEstacion; clienteInicial: st
         onVendida={(v) => {
           showToast('success', 'Venta registrada', v.cambio ? `Total ${formatCOP(v.total)} · cambio ${formatCOP(v.cambio)}` : `Total ${formatCOP(v.total)}`);
           setCliente(null);
-          setRecibo(reciboDeVenta(v));
+          setRecibo(reciboDeVenta(v, estado.mostrador.llaves_pago));
           void cargar();
         }}
       />
