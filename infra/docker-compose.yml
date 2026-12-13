@@ -4,6 +4,8 @@ name: gymos-prod
 # - Ningún servicio publica puertos al host: el nginx de resttodash (dueño de 80/443) llega a los
 #   frontends por la red Docker externa `resttodash` (alias gymos-*). Ver infra/nginx/gymos.conf.
 # - La BD y las APIs solo viven en la red interna `gymos`; desde internet no se alcanzan.
+# - Imágenes: las compila GitHub Actions y las publica en GHCR con el sha del commit (GYMOS_TAG). El VPS
+#   no compila: infra/desplegar.sh hace pull y up --no-build. `build:` queda para compilar en local.
 # - Variables en infra/.env (plantilla: infra/.env.example). Runbook: docs/DEPLOYMENT_VPS.md.
 
 # uvicorn solo cree el X-Forwarded-For de los proxies en los que confía. Las APIs están detrás de dos
@@ -48,6 +50,7 @@ services:
 
   # ---------- plataforma (Super Admin y sitio público) ----------
   super-admin-api:
+    image: ${GYMOS_REGISTRO:-ghcr.io/juanescuadros}/gymdesk-super-admin-api:${GYMOS_TAG:-latest}
     build: ../plataforma/super-admin-api
     restart: unless-stopped
     <<: *logs
@@ -89,6 +92,7 @@ services:
       start_period: 10s
 
   super-admin-vista:
+    image: ${GYMOS_REGISTRO:-ghcr.io/juanescuadros}/gymdesk-super-admin-vista:${GYMOS_TAG:-latest}
     build: ../plataforma/super-admin-vista
     restart: unless-stopped
     <<: *logs
@@ -105,6 +109,7 @@ services:
           memory: 128m
 
   sitio-publico:
+    image: ${GYMOS_REGISTRO:-ghcr.io/juanescuadros}/gymdesk-sitio-publico:${GYMOS_TAG:-latest}
     build:
       context: ../plataforma/sitio-publico
       args:
@@ -127,6 +132,7 @@ services:
 
   # ---------- producto (Sistema Web del gimnasio) ----------
   api:
+    image: ${GYMOS_REGISTRO:-ghcr.io/juanescuadros}/gymdesk-api:${GYMOS_TAG:-latest}
     build: ../producto/gym-jefe-api
     restart: unless-stopped
     <<: *logs
@@ -162,6 +168,7 @@ services:
       start_period: 10s
 
   web:
+    image: ${GYMOS_REGISTRO:-ghcr.io/juanescuadros}/gymdesk-web:${GYMOS_TAG:-latest}
     build:
       context: ../producto/gym-jefe-web
       args:
