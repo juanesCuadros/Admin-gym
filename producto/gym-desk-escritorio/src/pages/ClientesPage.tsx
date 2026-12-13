@@ -235,7 +235,7 @@ export const ClientesPage: React.FC<{
                   {ingresosHoy.map((i) => (
                     <span key={i.ocurrido_en} className={`gd-hoy-item ${i.resultado === 'negado' ? 'no' : i.resultado === 'alerta_mora' ? 'alerta' : 'si'}`}>
                       <strong>{formatHora(i.ocurrido_en)}</strong>
-                      {i.resultado === 'negado' ? 'Negado' : i.resultado === 'alerta_mora' ? 'Entró con alerta' : 'Entró'} · {i.metodo === 'huella' ? 'huella' : 'documento'}
+                      {i.resultado === 'negado' ? 'Negado' : i.resultado === 'alerta_mora' ? 'Entró con alerta' : 'Entró'} · {i.metodo === 'huella' ? 'huella' : i.metodo === 'qr' ? 'QR' : 'documento'}
                     </span>
                   ))}
                   {cobrosHoy.map((x) => (

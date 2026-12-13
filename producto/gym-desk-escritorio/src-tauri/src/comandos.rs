@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 
+use crate::acceso::credencial;
 use crate::acceso::registro::{self, ClienteEvaluado, Objetivo, ResultadoIngreso, ResumenIngresos};
 use crate::caja;
 use crate::error::{ErrorApp, Resultado};
@@ -314,6 +315,12 @@ pub fn registrar_ingreso(app: tauri::AppHandle, estado: State<'_, EstadoApp>, de
     let resultado = estado.con_base(|conn, sesion, ahora| {
         let usuario = sesion.exigir_activa(conn, ahora)?;
         exigir_operable(conn, ahora)?;
+        // El lector escribe como un teclado: si lo que llegó es un QR de GymDesk, se verifica como QR (E-44).
+        if deportista_id.is_none() {
+            if let Some(codigo) = documento.as_deref().filter(|d| credencial::parece_qr(d)) {
+                return registro::registrar_ingreso_qr(conn, ahora, &usuario, codigo);
+            }
+        }
         let objetivo = match (deportista_id.as_deref(), documento.as_deref()) {
             (Some(id), _) => Objetivo::Id(id),
             (None, Some(doc)) if !doc.trim().is_empty() => Objetivo::Documento(doc),

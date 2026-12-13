@@ -26,7 +26,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.sync.dependencias import EstacionAutenticada
-from app.modules.sync.schemas import PullResponse, SuscripcionEstacionDto
+from app.core.credencial_qr import llave_configurada, publica_hex
+from app.modules.sync.schemas import LlaveCredencialDto, PullResponse, SuscripcionEstacionDto
 
 LIMITE_POR_DEFECTO = 500
 LIMITE_MAXIMO = 1000
@@ -59,6 +60,8 @@ _TABLAS: List[tuple] = [
         AND created_at >= now() - interval '2 days'
         AND EXISTS (SELECT 1 FROM platform.venta_items i WHERE i.venta_id = platform.ventas.id AND i.tipo = 'pase_dia')
     """),
+    # QR firmado (E-44): solo el vigente de cada socio. La estación rechaza un QR con serie menor.
+    ("credenciales", "credenciales_qr", "uuid", "id, deportista_id, serie, vence", "AND reemplazada_en IS NULL"),
 ]
 
 
@@ -103,6 +106,15 @@ class PullService:
         )
         fila = res.mappings().first()
         return SuscripcionEstacionDto(**fila) if fila else None
+
+    @staticmethod
+    def _llaves_credencial() -> List[LlaveCredencialDto]:
+        """Llaves públicas con las que la estación verifica los QR sin red. Nunca la privada."""
+        llave = llave_configurada()
+        if llave is None:
+            return []
+        kid, privada = llave
+        return [LlaveCredencialDto(kid=kid, publica=publica_hex(privada))]
 
     @classmethod
     async def pull(
@@ -189,5 +201,6 @@ class PullService:
             cambios=cambios,
             eliminados=eliminados,
             suscripcion=await cls._suscripcion(session, gym_id),
+            llaves_credencial=cls._llaves_credencial(),
             servidor_ahora=datetime.now(timezone.utc),
         )

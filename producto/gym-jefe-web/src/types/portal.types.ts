@@ -176,6 +176,14 @@ export interface AsistenciaPortalItem {
   resultado: string;
 }
 
+/** QR firmado de entrada (E-44). `codigo` es el texto que lee el lector; `svg`, el mismo código dibujado. */
+export interface CredencialPortalResponse {
+  codigo: string;
+  svg: string;
+  serie: number;
+  vence: string;
+}
+
 export interface AsistenciasPortalResponse {
   asistencias_mes_actual: number;
   asistencias_ultimos_30_dias: number;

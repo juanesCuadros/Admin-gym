@@ -5,6 +5,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { formatDecimal, plural } from '../../../utils/formato';
 import { formatFechaNegocio } from '../../../utils/fechasBogota';
 import { etiquetaEstadoMembresia } from '../types';
+import { TarjetaQrEntrada } from './TarjetaQrEntrada';
 import type { PerfilDeportistaResponse } from '../../../types/portal.types';
 
 interface TabPerfilMembresiaProps {
@@ -36,6 +37,9 @@ export const TabPerfilMembresia: React.FC<TabPerfilMembresiaProps> = ({
         </div>
         <Badge variant={infoEstado.variant}>{infoEstado.texto}</Badge>
       </div>
+
+      {/* QR de entrada (E-44): primero, porque es lo que el socio abre en la puerta */}
+      <TarjetaQrEntrada />
 
       {/* Tarjetas de Resumen Rápido (2 columnas en móvil) */}
       <div className="portal-kpi-grid">
