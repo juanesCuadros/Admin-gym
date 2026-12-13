@@ -89,8 +89,16 @@ class Settings(BaseSettings):
             raise ValueError("EMAIL_MODO debe ser 'log' o 'resend'.")
         return v
 
+    # Facturación electrónica (Factus). La llave descifra las credenciales que carga el Super-Admin
+    # (misma llave en super-admin-api). Vacía = el servidor no puede transmitir; nada más se rompe.
+    FACTUS_ENCRYPTION_KEY: str = ""
+    FACTUS_TIMEOUT_SEGUNDOS: float = 15.0
+    FACTUS_MAX_INTENTOS: int = 5
+    # Trabajo de reintento de documentos DIAN pendientes (en segundos). 0 = apagado.
+    FACTUS_REINTENTO_CADA: int = 300
+
     # CORS
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173", "app://electron"]
+    CORS_ORIGINS: List[str] =["http://localhost:3000", "http://localhost:5173", "app://electron"]
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

@@ -3375,3 +3375,30 @@
     font-size: 0.7rem !important;
   }
 }
+
+/* ---- Cobro: llaves de pago del gimnasio y factura electrónica (línea web dic-2026) ---- */
+.llaves-cobro { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--primary-border); border-radius: var(--radius-md, 10px); background: var(--primary-soft); }
+.llave-cobro { display: flex; align-items: center; gap: 12px; }
+.llave-cobro-qr { width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 8px; flex-shrink: 0; }
+.llave-cobro-tipo { font-size: var(--fs-sm, 13px); color: var(--text-secondary); }
+.llave-cobro-valor { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; word-break: break-all; }
+.llave-cobro-titular { font-size: var(--fs-sm, 13px); color: var(--text-secondary); }
+.llave-cobro-nota { margin: 0; font-size: var(--fs-sm, 13px); color: var(--text-secondary); }
+.checkbox-linea { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; }
+.checkbox-linea input { width: 16px; height: 16px; }
+.factura-cobro-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; margin-top: 10px; }
+@media (max-width: 520px) { .factura-cobro-campos { grid-template-columns: 1fr; } }
+.alertas-campana { position: relative; }
+.alertas-campana-conteo { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.alerta-fila { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border-color, rgba(0,0,0,0.08)); }
+.alerta-fila:last-child { border-bottom: 0; }
+.alerta-fila-cuerpo { flex: 1; min-width: 0; }
+.alerta-fila-titulo { font-weight: 600; }
+.alerta-fila-detalle { font-size: var(--fs-sm, 13px); color: var(--text-secondary); margin-top: 2px; }
+.alerta-sev { width: 8px; align-self: stretch; border-radius: 4px; flex-shrink: 0; }
+.alerta-sev-critica { background: var(--danger); }
+.alerta-sev-aviso { background: var(--warning); }
+.alerta-sev-info { background: var(--info); }
+.datos-lista { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: var(--fs-sm, 13px); }
+.datos-lista dt { color: var(--text-secondary); }
+.datos-lista dd { margin: 0; word-break: break-word; }

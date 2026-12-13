@@ -44,7 +44,7 @@ Documentos resultantes: `requisitos_consolidados_superadmin.md` · `requisitos_c
 | P-16 | Valores técnicos | Sesión 1 h (configurable por gimnasio entre 15 min y 8 h; en el SA fija). 5 intentos de login con bloqueo de 15 min. Enlace de recuperación 1 h. Credenciales temporales 72 h. "Por vencer" = 5 días en SA y GW |
 | P-17 | Reservas | No se puede reservar una clase con fecha posterior al vencimiento |
 | P-18 | Descuentos | Permitidos: precio editable con permiso, motivo, auditoría y tope en % configurable |
-| P-19 | Facturación electrónica | No entra en v1; se evalúa si un gimnasio la pide |
+| P-19 | Facturación electrónica | ~~No entra en v1~~ **Decidido por Juan el 02-dic-2026: entra.** Ver las filas "Facturación (02-dic)" al final de esta tabla |
 | P-20 | Cambio y cancelación de plan (deportista) | El plan nuevo empieza cuando termina el actual. La cancelación es inmediata, sin reembolso, y la controla la matriz de permisos |
 | P-21 | Clase cancelada con pases pagados | Recepción anula la venta |
 | P-22 | "Inactivo" | Se separa en `desactivado` (estado del registro) y "sin asistencia N días" (métrica de reporte) |
@@ -97,3 +97,10 @@ Todos los supuestos S-xx y SW-xx de la revisión quedaron aceptados e integrados
 | Pase de día (4-nov) | Exige cliente registrado y permite entrar ese día, incluso varias veces. Al desactivado se le sigue negando |
 | Caja y turno de trabajo (4-nov) | Sigue una sola caja por gimnasio (P-13). Recepción entra sin abrir caja y se le pide solo al cobrar; reemplaza GW-RF-00.1 CA4. El turno de trabajo es aparte: varias personas a la vez, registra entrada y salida y calcula las horas. No toca dinero |
 | Pantalla TV (4-nov) | Se abre desde la sesión sin emparejar. Saluda con el primer nombre y no recibe ingresos negados ni el documento |
+| Facturación (02-dic) | Factura electrónica de venta (tipo 01) por Factus, **solo cuando el cliente la pide**, con su documento y datos. Sin POS electrónico. Cada gimnasio factura con su NIT. Las credenciales de Factus las carga MVC desde el Super-Admin |
+| Impuestos (02-dic) | IVA por tipo de ítem (membresía, pase, producto): 19 %, 5 % o excluido. Sin valor por defecto; lo fija el contador. Pendiente del contador: IVA por ítem y contingencia sin red |
+| Anulación de lo facturado (02-dic) | Solo el Jefe, desde la web. La nota crédito es automática y la anulación nunca se bloquea porque Factus esté caído. La estación no anula |
+| Facturar después (02-dic) | Se puede facturar un cobro ya hecho, el mismo día, con el permiso `facturacion` (cerrado para recepción y entrenador) |
+| Sin red en el escritorio (02-dic) | La factura se emite al sincronizar y el recibo dice "en trámite" |
+| Llaves de pago (02-dic) | Llave **del gimnasio** para que el socio le pague, en lista (Nequi, Daviplata, Bre-B, llave) con QR opcional. No hay llave de GymDesk para cobrarles a los gimnasios |
+| Alertas (02-dic) | Solo internas, sin correo ni WhatsApp. Aparecen cada vez que se abre la web, el escritorio o la app. Inactivo = 15 días sin ingreso; vencidas hasta 30 |

@@ -4,6 +4,8 @@ from typing import List, Literal, Optional
 from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 
+from app.modules.facturacion.schemas import FacturaResumenDto, SolicitudFacturaDto
+
 
 # --- Turnos de Caja ---
 class AbrirTurnoRequest(BaseModel):
@@ -118,6 +120,7 @@ class RegistrarVentaRequest(BaseModel):
     pagos: Optional[List[MedioPagoDto]] = Field(None, description="Reparto entre medios; obligatorio si tipo_medio es mixto")
     valor_recibido: Optional[Decimal] = Field(None, ge=0, description="Valor entregado por el cliente en pagos en efectivo")
     items: List[VentaItemRequest] = Field(..., min_length=1, description="Lista de ítems cobrados")
+    factura: Optional[SolicitudFacturaDto] = Field(None, description="Solo si el cliente pide factura electrónica")
 
     @model_validator(mode="after")
     def _validar_medios(self):
@@ -155,6 +158,7 @@ class VentaResponseDto(BaseModel):
     created_at: datetime
     medios: Optional[List[MedioPagoDto]] = None
     idempotente_reintento: bool = False
+    factura: Optional[FacturaResumenDto] = None
 
 
 class AnularVentaRequest(BaseModel):
@@ -177,6 +181,7 @@ class RegistrarPagoMembresiaRequest(BaseModel):
     valor_recibido: Optional[Decimal] = Field(None, ge=0, description="Valor recibido si paga en efectivo para cálculo de cambio")
     precio_cobrado: Optional[Decimal] = Field(None, ge=0, description="Precio cobrado si tiene descuento")
     motivo_descuento: Optional[str] = Field(None, max_length=255, description="Motivo obligatorio si precio_cobrado < precio_lista")
+    factura: Optional[SolicitudFacturaDto] = Field(None, description="Solo si el cliente pide factura electrónica")
 
     @model_validator(mode="after")
     def _validar_medios(self):
@@ -205,6 +210,7 @@ class PagoMembresiaResponseDto(BaseModel):
     idempotency_key: str
     created_at: datetime
     idempotente_reintento: bool = False
+    factura: Optional[FacturaResumenDto] = None
 
 
 class AnularPagoMembresiaRequest(BaseModel):

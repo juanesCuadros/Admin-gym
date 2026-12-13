@@ -202,6 +202,7 @@ export const DeportistasPage: React.FC = () => {
       setCobro({
         tipo: 'venta',
         titulo: d.nombre,
+        comprador: { tipo_documento: d.tipo_documento, documento: d.documento, nombre: d.nombre, correo: d.correo },
         detalle: `${seleccionPlan.plan.nombre} · ${seleccionPlan.plan.duracion_dias} días desde ${formatFechaNegocio(seleccionPlan.fechaInicio ?? hoyBogota())}`,
         precioLista: Math.round(Number(seleccionPlan.plan.precio)),
         registrar: async (pago, clave) => {

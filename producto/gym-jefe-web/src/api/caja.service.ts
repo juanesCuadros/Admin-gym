@@ -1,3 +1,4 @@
+import { facturacionService } from './facturacion.service';
 import { apiClient, toApiError } from './client';
 import {
   AbrirTurnoRequest,
@@ -19,6 +20,14 @@ import {
 
 /** Contrato 1.5 (C-03): misma clave en el reintento = la operación no se repite. */
 const conClave = (idempotencyKey: string) => ({ headers: { 'X-Idempotency-Key': idempotencyKey } });
+
+/**
+ * Anular un cobro facturado y aceptado deja una nota crédito pendiente: se envía a la DIAN sin esperar.
+ * Si Factus no responde, el servidor la reintenta. La anulación nunca espera a Factus (decisión 4).
+ */
+function enviarNotaCredito(respuesta: { nota_credito_id?: string | null } | null | undefined) {
+  if (respuesta?.nota_credito_id) facturacionService.transmitirNota(respuesta.nota_credito_id).catch(() => undefined);
+}
 
 export const cajaService = {
   /** Precio configurado de los pases (Configuración · Parámetros). */
@@ -107,6 +116,7 @@ export const cajaService = {
       { motivo, tipo_medio_reembolso: tipoMedioReembolso },
       conClave(idempotencyKey)
     );
+    enviarNotaCredito(response.data);
     return response.data;
   },
 
@@ -121,6 +131,7 @@ export const cajaService = {
 
   async anularPagoMembresia(pagoId: string, motivo: string, idempotencyKey: string): Promise<any> {
     const response = await apiClient.post(`/caja/pagos-membresia/${pagoId}/anular`, { motivo }, conClave(idempotencyKey));
+    enviarNotaCredito(response.data);
     return response.data;
   },
 

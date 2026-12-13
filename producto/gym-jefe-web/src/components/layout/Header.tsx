@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTenantTheme } from '../../contexts/TenantThemeContext';
 import { useCajaTurno } from '../../contexts/CajaTurnoContext';
 import { BuscadorModulos } from './BuscadorModulos';
+import { CampanaAlertas } from '../alertas/Alertas';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -72,6 +73,8 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
         {estadoCaja}
 
         <BuscadorModulos />
+
+        <CampanaAlertas />
 
         <button
           type="button"
