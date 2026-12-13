@@ -11,6 +11,7 @@ from app.modules.portal_deportista.schemas import (
     CredencialPortalResponse,
     EstablecerPasswordDeportistaRequest,
     FinanzasDeportistaResponse,
+    FotoPerfilResponse,
     IniciarAccesoDeportistaRequest,
     IniciarAccesoDeportistaResponse,
     LoginDeportistaResponse,
@@ -18,11 +19,17 @@ from app.modules.portal_deportista.schemas import (
     MedicionesPortalResponse,
     MedicionPortalItem,
     PerfilDeportistaResponse,
+    RefreshPortalRequest,
+    RefreshPortalResponse,
     RegistrarMedicionPortalRequest,
+    SubirFotoPerfilRequest,
+    TemaPortalResponse,
     ValidarPinDeportistaRequest,
     ValidarPinDeportistaResponse,
 )
 from app.modules.credenciales.service import CredencialService, svg_del_qr
+from app.modules.portal_deportista import alertas as alertas_portal
+from app.modules.portal_deportista import rutina as rutina_portal
 from app.modules.portal_deportista.service import PortalDeportistaService
 from app.core.credencial_qr import DatosCredencial, firmar, llave_configurada
 
@@ -87,6 +94,67 @@ async def login_portal(
 # 2. RUTAS PROTEGIDAS DEL DEPORTISTA (CERO IDOR)
 # =====================================================================
 
+@router.post(
+    "/auth/refresh",
+    response_model=RefreshPortalResponse,
+    summary="Renovar la sesión de la app con el refresh (rota; reusar uno viejo revoca la sesión)",
+)
+async def refresh_portal(
+    data: RefreshPortalRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.renovar_sesion(session, data.refresh_token)
+
+
+@router.post(
+    "/auth/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Cerrar la sesión de este celular (revoca su refresh)",
+)
+async def logout_portal(
+    data: RefreshPortalRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    await PortalDeportistaService.cerrar_sesion(session, data.refresh_token)
+
+
+@router.get(
+    "/rutina",
+    response_model=rutina_portal.RutinasPortalResponse,
+    summary="Rutinas activas asignadas al deportista (solo lectura)",
+)
+async def get_rutina_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await rutina_portal.obtener(session, current_dep)
+
+
+@router.get(
+    "/alertas",
+    response_model=alertas_portal.AlertasSocioResponse,
+    summary="Alertas del socio (plan por vencer, en gracia, vencido, congelado, sin plan), calculadas al pedirlas",
+)
+async def get_alertas_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    perfil = await PortalDeportistaService.obtener_perfil(session, current_dep)
+    return await alertas_portal.calcular(session, current_dep, perfil)
+
+
+@router.get(
+    "/tema",
+    response_model=TemaPortalResponse,
+    summary="Colores y logo del gimnasio del deportista autenticado (la app los pide después de entrar)",
+)
+async def get_tema_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.obtener_tema(session, current_dep)
+
+
 @router.get(
     "/perfil",
     response_model=PerfilDeportistaResponse,
@@ -144,6 +212,43 @@ async def patch_perfil_portal(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ):
     return await PortalDeportistaService.actualizar_perfil(session, current_dep, req)
+
+
+@router.get(
+    "/perfil/foto",
+    response_model=FotoPerfilResponse,
+    summary="Obtener foto de perfil optimizada del deportista autenticado",
+)
+async def get_foto_perfil_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.obtener_foto_perfil(session, current_dep)
+
+
+@router.put(
+    "/perfil/foto",
+    response_model=FotoPerfilResponse,
+    summary="Subir o reemplazar foto de perfil (auto-comprimida a WebP <= 64 KB)",
+)
+async def put_foto_perfil_portal(
+    req: SubirFotoPerfilRequest,
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.subir_foto_perfil(session, current_dep, req)
+
+
+@router.delete(
+    "/perfil/foto",
+    response_model=FotoPerfilResponse,
+    summary="Eliminar foto de perfil del deportista",
+)
+async def delete_foto_perfil_portal(
+    current_dep: Annotated[AuthenticatedDeportista, Depends(get_current_deportista)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+):
+    return await PortalDeportistaService.eliminar_foto_perfil(session, current_dep)
 
 
 @router.get(

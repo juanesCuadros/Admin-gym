@@ -245,7 +245,7 @@ endpoint exacto de esa consulta lo verifico en el sandbox antes de escribirlo.**
 | `GET /my-gym/llave-pago` | `caja:leer` | `{configurada, metodo, tipo, valor, titular, qr_url?}` |
 | `PUT /my-gym/llave-pago` | `configuracion:editar` | Con `version` (OCC). Para borrarla se envía `null`. Auditoría `ACTUALIZAR_LLAVE_PAGO` |
 | `GET /my-gym/info` | igual que hoy | Gana `llave_pago` (de solo lectura) para que POS y caja no hagan otra llamada |
-| `GET /pagos/llave-portal` | token del **deportista** (`get_current_deportista`) | Llave del gimnasio del deportista que inició sesión. Vive en **mi** módulo (`modules/llave_pago`), no en `portal_deportista` |
+| `GET /pagos/llaves-portal` | token del **deportista** (`get_current_deportista`) | Llaves del gimnasio del deportista que inició sesión. Viven en **mi** módulo (`modules/llaves_pago`), no en `portal_deportista` |
 
 Al cobrar, cuando el medio elegido es igual a `llave_pago.metodo` (sin distinguir mayúsculas), POS, caja y escritorio
 muestran la llave, el titular y el total. El personal confirma que el dinero entró y registra el cobro con ese medio,
@@ -296,7 +296,7 @@ Se aplica la Parte A de `PROMPT-TANDA-0-1.md`: estados de carga, vacío y error,
 | Métodos de pago | `pages/configuracion/ConfigMetodosPagoPage.tsx` | Sección "Llave Nequi (Bre-B)": medio asociado, tipo, valor, titular y vista previa de cómo la ve el cliente |
 | Alertas | `components/layout/Header.tsx` (campana con conteo) · `pages/alertas/AlertasPage.tsx` (nueva, una pestaña por tipo) · tarjeta en `DashboardPage` | "Marcar atendida" con nota opcional. Cada alerta enlaza a su pantalla (membresía, cliente, factura, turno) |
 | Parámetros | `pages/configuracion/ConfigParametrosPage.tsx` | `dias_alerta_inactividad` y `dias_alerta_vencidas` |
-| Portal del socio (web) | `pages/portal/…` | Tarjeta "Paga tu membresía por Nequi" con `GET /pagos/llave-portal`. **La toco solo si el agente móvil confirma que la web del portal no es suya** (ver §6) |
+| Portal del socio (web) | `pages/portal/…` | Tarjeta "Paga tu membresía por Nequi" con `GET /pagos/llaves-portal`. **La toco solo si el agente móvil confirma que la web del portal no es suya** (ver §6) |
 
 `AvisosVencimientoPage` se mantiene tal cual (es el flujo de "avisar") y la página de alertas enlaza a ella.
 
@@ -406,7 +406,7 @@ Las llaves **no** salen en la landing pública (decisión 8). Las alertas son in
 **Backend** `producto/gym-jefe-api/app/`:
 
 - Nuevos: `modules/facturacion/{router,schemas,service,factus_cliente,mapeo,trabajo_reintento,cifrado}.py`,
-  `modules/llave_pago/{router,schemas,service}.py` y `modules/alertas/{router,schemas,service}.py`.
+  `modules/llaves_pago/{router,schemas,service}.py` y `modules/alertas/{router,schemas,service}.py`.
 - Cambios: `caja/{schemas,service}.py`, `membresias/{schemas,service}.py` (`PagoVentaDto`, anulaciones),
   `sync/{pull,push,caja,membresias,router}.py`, `my_gym/{schemas,service}.py`, `core/config.py`
   (`FACTUS_ENCRYPTION_KEY` obligatoria solo si existe una configuración activa; `FACTUS_TIMEOUT_S=15`),

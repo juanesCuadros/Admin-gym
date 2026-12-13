@@ -431,3 +431,23 @@ sigue pendiente pasa a `cancelada` sin transmitir. La anulación pasa aunque Fac
 `factura` en `venta`, `membresia_renovar` y `membresia_vender`; si la facturación está inactiva el cobro se registra igual y queda en
 revisión con `FACTURA_NO_EMITIDA`. Además: `GET /sync/facturas/{id}`, `POST /sync/facturas/{id}/transmitir`, `GET /sync/alertas`
 (la estación filtra con su matriz de permisos) y `POST /sync/alertas/atender`. `404` si la factura es de otro gimnasio.
+
+### E.7 App del socio (línea móvil, migraciones 110 a 112)
+Todas con el token del portal salvo las de `auth`. El gimnasio y el socio salen del token. Las rutas existentes de
+`/portal/*` no cambian para la web; solo se agregan campos opcionales.
+
+| Método y ruta | Entra | Sale |
+|---|---|---|
+| `POST /portal/auth/iniciar` | `{correo, forzar_pin?, subdominio?}` | Igual que antes. **Sin `subdominio`** (app): sin `forzar_pin` siempre `paso_siguiente: "password"`; con `forzar_pin` siempre `"pin"` y el mismo mensaje, exista o no el correo (el código solo se envía si hay ficha activa en un gimnasio operativo). Nunca 429 |
+| `POST /portal/auth/validar-pin` | `{correo, pin, subdominio?}` | Igual. Sin `subdominio`, todo error es `401 PIN_INVALIDO` con el mismo mensaje (también al tercer fallo) |
+| `POST /portal/auth/login` | `{correo, password, subdominio?}` | `{access_token, refresh_token, deportista}`. Sin `subdominio`: el gimnasio sale del correo; `401 CREDENCIALES_INVALIDAS` igual para correo inexistente; `429 CUENTA_BLOQUEADA_TEMPORALMENTE` tras 5 fallos en 30 min, también para correos que no existen; `403` de gimnasio suspendido solo con la contraseña correcta |
+| `POST /portal/auth/establecer-password` | Igual | Gana `refresh_token` |
+| `POST /portal/auth/refresh` | `{refresh_token}` | `{access_token, refresh_token}`. El refresh dura 30 días desde cada uso y rota. Errores: `401 SESION_INVALIDA` (no existe, vencido o revocado), `401 SESION_REVOCADA` (reuso de uno rotado: revoca toda la sesión y audita `REVOCAR_SESION_PORTAL`), `403 USUARIO_INACTIVO`, `403` gimnasio suspendido |
+| `POST /portal/auth/logout` | `{refresh_token}` | `204`, exista o no |
+| `GET /portal/tema` | — | `{gimnasio_nombre, logo_url?, primary_color?, secondary_color?, accent_color?}` |
+| `GET/PUT/DELETE /portal/perfil/foto` | `PUT {foto_base64}` | `{tiene_foto, data_url?, media_type?, bytes_size}`. Es la foto **del socio** (`socio_fotos`, WebP ≤ 64 KB); la de recepción (`deportista_fotos`, E-41) no se ve ni se cambia desde aquí. Subir y borrar quedan en auditoría. `422 FOTO_NO_VALIDA`, `413 FOTO_MUY_GRANDE` |
+| `GET /portal/rutina` | — | `{rutinas: [{id, nombre, asignada_en, entrenador_nombre?, items: [{orden, series?, reps?, peso_sugerido?, descanso_seg?, ejercicio: {id, nombre, instrucciones?, grupo_muscular?, equipo?, archivo_url?}}]}]}`. Solo activas, la más reciente primero; vacía si no hay |
+| `GET /portal/alertas` | — | `{estado, alertas: [{codigo, nivel: info\|aviso\|urgente, titulo, mensaje, fecha_referencia?, dias?}]}`. `codigo`: `MEMBRESIA_POR_VENCER` (umbral "por vencer" del gimnasio), `MEMBRESIA_EN_GRACIA` (`fecha_referencia` = último día que puede entrar), `MEMBRESIA_VENCIDA`, `MEMBRESIA_CONGELADA` (`fecha_referencia` = fin, si tiene), `MEMBRESIA_CANCELADA`, `SIN_MEMBRESIA`. Se calculan al pedirlas |
+
+Se retiraron `POST /tenant/resolver-correo` y `GET /tenant/config/theme` (revelaban el gimnasio de un correo sin
+sesión). Las llaves de pago del gimnasio las sirve `GET /pagos/llaves-portal`, del módulo de la web.
