@@ -180,7 +180,10 @@ async def fabrica() -> AsyncIterator[Fabrica]:
 
 @pytest_asyncio.fixture
 async def cliente() -> AsyncIterator[AsyncClient]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+    # IP de documentación (RFC 3849) única por prueba: los intentos fallidos se cuentan por IP y, si todos
+    # los tests salieran de la misma, una prueba de bloqueo dejaría a las siguientes con 429.
+    ip = f"2001:db8::{uuid4().hex[:4]}:{uuid4().hex[:4]}"
+    async with AsyncClient(transport=ASGITransport(app=app, client=(ip, 5555)), base_url="http://test") as c:
         yield c
 
 

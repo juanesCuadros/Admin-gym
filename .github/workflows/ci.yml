@@ -133,6 +133,8 @@ jobs:
       ENVIRONMENT: test
       # Solo para pruebas. La llave biométrica (32 bytes en hex) se genera en cada corrida más abajo.
       JWT_SECRET_KEY: ci-solo-pruebas-clave-jwt-de-al-menos-32-caracteres
+      # Cifrado de credenciales de Factus (32 bytes en hex). Sin ella, las pruebas de facturación fallan.
+      FACTUS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
       - name: Base de datos
@@ -175,6 +177,8 @@ jobs:
       TEST_POSTGRES_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/gymos_ci
       ENVIRONMENT: test
       JWT_SECRET_KEY: ci-solo-pruebas-clave-jwt-de-al-menos-32-caracteres
+      # Cifrado de credenciales de Factus (32 bytes en hex). Sin ella, las pruebas de facturación fallan.
+      FACTUS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     steps:
       - uses: actions/checkout@v4
       - name: Base de datos
