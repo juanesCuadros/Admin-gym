@@ -408,6 +408,7 @@ CREATE TABLE platform.intentos_login_deportista (
   created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_intentos_deportista ON platform.intentos_login_deportista(correo, created_at DESC);
+CREATE INDEX ix_intentos_deportista_gym_correo ON platform.intentos_login_deportista(gimnasio_id, correo, created_at DESC);
 
 -- --- Deportistas -------------------------------------------------------
 CREATE TABLE platform.deportistas (
@@ -2167,6 +2168,15 @@ RETURNS bigint
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
   SELECT count(*) FROM platform.intentos_login_staff i
+  WHERE i.ip = p_ip AND i.exito = false AND i.created_at >= p_desde;
+$$;
+
+-- Intentos fallidos por IP en el portal del deportista (igual que la migración 042)
+CREATE OR REPLACE FUNCTION platform.intentos_fallidos_ip_deportista(p_ip inet, p_desde timestamptz)
+RETURNS bigint
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+  SELECT count(*) FROM platform.intentos_login_deportista i
   WHERE i.ip = p_ip AND i.exito = false AND i.created_at >= p_desde;
 $$;
 
