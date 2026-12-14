@@ -97,7 +97,12 @@ mod pruebas {
             )
             .is_err());
 
-        assert_eq!(aplicar(&mut conn, "y").unwrap(), 1);
+        // Hoy 0011 no es la ultima: despues vienen revisiones, llaves, alertas y facturas.
+        assert!(aplicar(&mut conn, "y").unwrap() >= 1);
+        let aplico_0011: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM _migraciones WHERE numero = 11)", [], |f| f.get(0))
+            .unwrap();
+        assert!(aplico_0011);
         let (metodo, nombre): (String, String) =
             conn.query_row("SELECT metodo, deportista_nombre FROM ingresos WHERE id = 'i1'", [], |f| Ok((f.get(0)?, f.get(1)?))).unwrap();
         assert_eq!((metodo.as_str(), nombre.as_str()), ("huella", "Luis"));
