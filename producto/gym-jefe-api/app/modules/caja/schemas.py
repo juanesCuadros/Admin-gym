@@ -4,6 +4,8 @@ from typing import List, Literal, Optional
 from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 
+from app.modules.facturacion.schemas import FacturaResumenDto, SolicitudFacturaDto
+
 
 # --- Turnos de Caja ---
 class AbrirTurnoRequest(BaseModel):
@@ -97,14 +99,32 @@ class PreciosPasesResponse(BaseModel):
     pase_clase: Optional[int] = None
 
 
+def validar_metodo_coherente(metodo: str, tipo_medio: str) -> None:
+    """El método dice lo mismo que el tipo de medio: solo "efectivo" es efectivo y solo el efectivo entra al arqueo."""
+    if tipo_medio == "mixto":
+        return
+    es_efectivo = metodo.strip().lower() == "efectivo"
+    if es_efectivo and tipo_medio != "efectivo":
+        raise ValueError("El método es efectivo, pero el tipo de medio es 'otro'. Escribe el medio con el que pagaron (nequi, tarjeta…).")
+    if not es_efectivo and tipo_medio == "efectivo":
+        raise ValueError(f"El método '{metodo.strip()}' no es efectivo, pero el tipo de medio es 'efectivo': no puede entrar al arqueo.")
+
+
 class MedioPagoDto(BaseModel):
     """Una parte de un pago mixto."""
     metodo: str = Field(..., min_length=2, max_length=50, description="Método (efectivo, nequi, datáfono...)")
     tipo_medio: Literal["efectivo", "otro"] = Field(..., description="Solo la parte en efectivo entra al arqueo")
     monto: Decimal = Field(..., gt=0, description="Valor pagado con este medio")
 
+    @model_validator(mode="after")
+    def _metodo_coherente(self):
+        validar_metodo_coherente(self.metodo, self.tipo_medio)
+        return self
 
-def validar_pago_mixto(tipo_medio: str, pagos: Optional[List[MedioPagoDto]]) -> None:
+
+def validar_pago_mixto(tipo_medio: str, pagos: Optional[List[MedioPagoDto]], metodo: Optional[str] = None) -> None:
+    if metodo is not None:
+        validar_metodo_coherente(metodo, tipo_medio)
     if tipo_medio == "mixto" and (not pagos or len(pagos) < 2):
         raise ValueError("Un pago mixto necesita al menos dos medios de pago.")
     if tipo_medio != "mixto" and pagos:
@@ -118,10 +138,11 @@ class RegistrarVentaRequest(BaseModel):
     pagos: Optional[List[MedioPagoDto]] = Field(None, description="Reparto entre medios; obligatorio si tipo_medio es mixto")
     valor_recibido: Optional[Decimal] = Field(None, ge=0, description="Valor entregado por el cliente en pagos en efectivo")
     items: List[VentaItemRequest] = Field(..., min_length=1, description="Lista de ítems cobrados")
+    factura: Optional[SolicitudFacturaDto] = Field(None, description="Solo si el cliente pide factura electrónica")
 
     @model_validator(mode="after")
     def _validar_medios(self):
-        validar_pago_mixto(self.tipo_medio, self.pagos)
+        validar_pago_mixto(self.tipo_medio, self.pagos, self.metodo)
         return self
 
 
@@ -155,6 +176,7 @@ class VentaResponseDto(BaseModel):
     created_at: datetime
     medios: Optional[List[MedioPagoDto]] = None
     idempotente_reintento: bool = False
+    factura: Optional[FacturaResumenDto] = None
 
 
 class AnularVentaRequest(BaseModel):
@@ -177,10 +199,11 @@ class RegistrarPagoMembresiaRequest(BaseModel):
     valor_recibido: Optional[Decimal] = Field(None, ge=0, description="Valor recibido si paga en efectivo para cálculo de cambio")
     precio_cobrado: Optional[Decimal] = Field(None, ge=0, description="Precio cobrado si tiene descuento")
     motivo_descuento: Optional[str] = Field(None, max_length=255, description="Motivo obligatorio si precio_cobrado < precio_lista")
+    factura: Optional[SolicitudFacturaDto] = Field(None, description="Solo si el cliente pide factura electrónica")
 
     @model_validator(mode="after")
     def _validar_medios(self):
-        validar_pago_mixto(self.tipo_medio, self.pagos)
+        validar_pago_mixto(self.tipo_medio, self.pagos, self.metodo)
         return self
 
 
@@ -205,6 +228,7 @@ class PagoMembresiaResponseDto(BaseModel):
     idempotency_key: str
     created_at: datetime
     idempotente_reintento: bool = False
+    factura: Optional[FacturaResumenDto] = None
 
 
 class AnularPagoMembresiaRequest(BaseModel):

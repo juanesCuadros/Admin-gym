@@ -261,7 +261,9 @@ Las rutas `/sync/*` (menos `activar`) llevan `Authorization: Bearer <device_toke
 ### E.3 Descarga · `GET /sync/pull?cursor=&limite=`
 Sin `cursor` es la descarga inicial. `limite` 1–1000 (por defecto 500). Header opcional `X-GymDesk-Version`.
 
-Responde `{epoca, reiniciar, cursor, hay_mas, cambios, eliminados: [{tabla, id}], suscripcion?, servidor_ahora}`.
+Responde `{epoca, reiniciar, cursor, hay_mas, cambios, eliminados: [{tabla, id}], suscripcion?, llaves_credencial, servidor_ahora}`.
+`llaves_credencial = [{kid, publica}]` (E-44): llaves públicas Ed25519 en hexadecimal (32 bytes) para verificar los QR sin red.
+Llega completa en cada página; vacía si el servidor no tiene llave. Nunca trae la privada.
 Se repite con el `cursor` devuelto mientras `hay_mas` sea `true`. Si `reiniciar` es `true`, la estación borra su copia
 y aplica lo que llega como descarga inicial.
 
@@ -278,6 +280,7 @@ y aplica lo que llega como descarga inicial.
 | `membresias` | `id, deportista_id, plan_id, fecha_inicio, fecha_vencimiento, cancelada, created_at` |
 | `congelamientos` | `id, membresia_id, fecha_inicio, fecha_fin` (`fecha_fin` nulo = sigue congelada) |
 | `pases_dia` | `id (de la venta), deportista_id, created_at, anulada`. Solo ventas con pase de día de los últimos 2 días y con cliente. Si la venta se anula vuelve a bajar con `anulada: true` |
+| `credenciales` | `id, deportista_id, serie, vence` (E-44). Solo el QR vigente de cada socio. La estación guarda uno por socio y no baja la serie si llega una menor |
 
 En `eliminados`, la tabla de un pase de día borrado es `ventas`.
 
@@ -305,7 +308,7 @@ Tipos de operación:
 | `tipo` | `payload` | Efecto |
 |---|---|---|
 | `auditoria_estacion` | `{accion, entidad, entidad_id?, detalle}` con `accion` en `CREAR_BASE_LOCAL, ACTIVAR_ESTACION, INICIAR_SESION, INGRESO_FALLIDO, BLOQUEAR_SESION, DESBLOQUEAR_SESION, CERRAR_SESION, CREAR_PIN, CAMBIAR_PIN, INVALIDAR_CREDENCIAL` | Queda en la auditoría del gimnasio como `ESTACION_<accion>`, con la hora de la estación. Si quien la hizo figura desactivado: `pendiente_revision` con `STAFF_DESACTIVADO` |
-| `ingreso` (fase 2) | `{deportista_id, metodo: manual\|huella, resultado: abrio\|alerta_mora\|negado, estado, con_pase_dia}`. Exige `staff_id` | Inserta en `checkins` con la hora de la estación, `estacion_id`, `operacion_id` y `recibido_en`. **No vuelve a decidir** ni avisa a la Pantalla TV. `datos: {checkin_id, ts_utc}` |
+| `ingreso` (fase 2) | `{deportista_id, metodo: manual\|huella\|qr, resultado: abrio\|alerta_mora\|negado, estado, con_pase_dia, credencial_serie?, credencial_vence?, credencial_mas_nueva?}`. Exige `staff_id`. Con `metodo: qr` (E-44) son obligatorios `credencial_serie` y `credencial_vence` (los del QR leído); con otro método no se mandan | Inserta en `checkins` con la hora de la estación, `estacion_id`, `operacion_id` y `recibido_en`. **No vuelve a decidir** ni avisa a la Pantalla TV. `datos: {checkin_id, ts_utc}` |
 | `cortesia` (fase 2) | `{motivo}` (4 a 255 letras). Exige `staff_id` | Inserta la cortesía en `checkins` y audita `INGRESO_CORTESIA` |
 | `turno_abrir` (fase 3A) | `{base_inicial, sin_confirmar}`. Exige `staff_id`. El `id` de la operación es el del turno | Crea el turno con `estacion_id` y la hora de la estación; audita `ABRIR_TURNO_CAJA`. `datos: {turno_id, abierto_en}` |
 | `venta` (fase 3A) | `{turno_id, deportista_id?, items: [{tipo: producto\|pase_dia\|pase_clase, producto_id?, descripcion, cantidad, precio_lista, precio_cobrado, motivo_descuento?}], total, tipo_medio: efectivo\|otro\|mixto, metodo, pagos?: [{metodo, tipo_medio, monto}], valor_recibido?}`. `depende_de: [turno_id]`. El `id` es el de la venta | Inserta venta, ítems, reparto (`cobro_medios`) y movimientos de stock en el turno de la estación, con su hora (el pase de día cuenta para ese día). Respeta el precio de la estación. Audita `REGISTRAR_VENTA_ESTACION`. `datos: {venta_id, turno_id, created_at}` |
@@ -341,6 +344,7 @@ motivos. Si hay varios, manda el primero de la lista y los demás van en `detall
 
 | `motivo_codigo` | Cuándo |
 |---|---|
+| `CREDENCIAL_MAS_NUEVA` | Ingreso con QR más nuevo que los datos de la estación (`credencial_mas_nueva: true`): entró con el vencimiento firmado (E-44) |
 | `STAFF_DESACTIVADO` / `STAFF_SIN_PERMISO` | Quien lo registró figura desactivado, o su rol no tiene `control_ingreso.crear` |
 | `ACCESO_NO_COINCIDE` | La estación dejó entrar y el servidor, con sus datos **del día del ingreso**, habría negado (membresía cancelada o vencida, congelada, cliente eliminado, pase de día anulado) |
 | `RELOJ_DESFASADO` | El reloj del equipo estaba a más de 5 minutos del servidor |
@@ -362,3 +366,88 @@ revisado_por_nombre?, revisado_en?, nota_revision?}`.
 Se revisa una sola vez y queda en auditoría (`REVISAR_SYNC`). `visto` no cambia el registro: solo deja constancia.
 Aplica a lo que no mueve dinero (`entidad` en `checkins`, `staff`, `estaciones`). Las revisiones de la caja
 (`turnos_caja`, `ventas`, `egresos_caja`) quedan pendientes hasta la fase 3B, que trae aplicar, ajustar y anular. Errores: `404 REVISION_NO_ENCONTRADA`, `409 REVISION_YA_REVISADA`, `409 RESOLUCION_NO_DISPONIBLE`.
+
+### E.6 QR de entrada del portal (E-44, migración 082)
+| Método y ruta | Entra | Sale |
+|---|---|---|
+| `GET /portal/credencial` | Token del portal del deportista | `{codigo, svg, serie, vence}` |
+
+`codigo` es el texto del QR (`GD1` + base32, 170 caracteres); `svg`, el mismo código dibujado (la web lo muestra como
+imagen). Deja el QR al día con la membresía antes de responder: si el vencimiento cambió, emite la serie siguiente.
+Errores: `404 SIN_MEMBRESIA` (nunca tuvo membresía), `503 QR_NO_CONFIGURADO` (el servidor no tiene llave), `401` sin token.
+
+Formato del contenido (40 bytes, big-endian): versión `1` · `kid` · gimnasio (16) · socio (16) · serie (uint32) ·
+vencimiento en días desde 2000-01-01 (uint16). Firma Ed25519 de `"GymDesk-QR-v1" + contenido`. Vectores compartidos con
+la estación: `producto/gym-desk-escritorio/src-tauri/src/acceso/casos_credencial.json`.
+
+---
+
+## Línea web · dic-2026 (GW, migraciones 090 a 093)
+
+Plan y decisiones en `PLAN-LINEA-WEB-2026-12.md`. Las credenciales de Factus **nunca** salen por la API del gimnasio ni
+entran a la auditoría: las carga MVC desde el Super-Admin (cifradas con AES-256-GCM, el gimnasio como dato asociado).
+
+### W.1 Facturación electrónica · `/facturacion`
+| Método y ruta | Permiso | Contrato |
+|---|---|---|
+| `GET /facturacion/estado` | `facturacion:leer` | `{activa, habilitada, ambiente, nit?, razon_social?, rango_prefijo?, resolucion_vence?, impuestos: {membresia, pase, producto}, medios_dian, metodos_pago, faltantes: [{codigo, mensaje}], tipos_sin_iva, codigos_medio, version}`. Sin credenciales |
+| `PUT /facturacion/config` | solo el Jefe | Body `{version, impuestos: {membresia\|pase\|producto: "19"\|"5"\|"excluido"\|null}, medios_dian: {metodo: codigo_dian}}`. `409 CONFLICTO_CONCURRENCIA` si `version` es vieja. `MEDIO_SIN_CODIGO_DIAN` bloquea activar |
+| `GET /facturacion/facturas` | `facturacion:leer` | Filtros de estado y fecha, paginado: `{items: [{id, estado, numero?, cufe?, qr_url?, public_url?, motivo?, observaciones_dian?, venta_id?, pago_membresia_id?, total, cliente_nombre, cliente_documento, intentos, nota_credito_estado?, created_at}], total}` |
+| `GET /facturacion/facturas/{id}` | `facturacion:leer` | Lo anterior + `cliente`, `items`, `pagos`, `intentos`, `aceptada_en?`, `origen`, `solicitada_por_nombre?`, `nota_credito?`. `404 FACTURA_NO_ENCONTRADA` |
+| `POST /facturacion/facturas` | `facturacion:crear` | **Facturar después.** Header `Idempotency-Key`. Body `{venta_id` o `pago_membresia_id` (solo uno), `cliente}`. `201`. `409 YA_FACTURADO`, `422 COBRO_ANULADO`, `422 FUERA_DE_PLAZO` (solo el mismo día) |
+| `POST /facturacion/facturas/{id}/transmitir` | `facturacion:crear` | Transmite ahora. `pendiente` o `rechazada` → `aceptada` o `rechazada` con `motivo`. Si Factus no responde, queda `pendiente` y `intentos` sube (`FACTUS_NO_DISPONIBLE`) |
+| `PATCH /facturacion/facturas/{id}/cliente` | `facturacion:editar` | Body `{cliente}`. Solo si está pendiente o rechazada (`409 FACTURA_NO_EDITABLE`) |
+| `POST /facturacion/facturas/{id}/enviar-correo` | `facturacion:crear` | Reenvía por Factus. `409 FACTURA_NO_ACEPTADA` (`SIN_CORREO` es `422`) |
+| `POST /facturacion/notas-credito/{id}/transmitir` | `facturacion:crear` | Reintenta una nota crédito pendiente |
+
+`cliente` = `{tipo_documento: CC\|CE\|TI\|PAS\|PPT\|RC\|NIT, documento (solo letras y números), dv? (solo NIT), nombre, correo?, telefono?, direccion?}`.
+`422 CLIENTE_FACTURA_INVALIDO`. Estados de factura: `pendiente`, `aceptada`, `rechazada`, `cancelada`.
+
+**En los cobros.** `POST /caja/ventas`, el pago de membresía (`PagoVentaDto`) y la venta de membresía en un paso aceptan `factura: {cliente?}` (sin `cliente` se
+usan los datos del deportista). La fila de factura se crea en la misma transacción del cobro; la respuesta del cobro trae el resumen de la
+factura. Idempotente con la misma clave. Con la facturación inactiva el cobro se registra igual (`FACTURACION_INACTIVA` solo aplica al pedir facturar después).
+**Anular un cobro facturado**: solo el Jefe (`403 ANULACION_FACTURADA_SOLO_JEFE`); crea la nota crédito total y la transmite. Si la factura
+sigue pendiente pasa a `cancelada` sin transmitir. La anulación pasa aunque Factus esté caído; un trabajo de reintento (máx. 5 intentos) la completa.
+
+### W.2 Llaves de pago del gimnasio · `/pagos`
+| Método y ruta | Permiso | Contrato |
+|---|---|---|
+| `GET /pagos/llaves` | cualquier personal | `[{id, tipo: nequi\|daviplata\|breb\|llave, valor, titular?, metodo, orden, activa, qr_url?}]` |
+| `POST /pagos/llaves` | `configuracion:editar` | Body `{tipo, valor (3–80), titular?, metodo, orden, activa}`. `201`. `422 LLAVE_INVALIDA`, `409 LLAVE_REPETIDA`, `422 METODO_NO_CONFIGURADO` |
+| `PUT /pagos/llaves/{id}` · `DELETE /pagos/llaves/{id}` | `configuracion:editar` | Editar o quitar. `404 LLAVE_NO_ENCONTRADA` |
+| `POST /pagos/llaves/{id}/qr` · `DELETE …/qr` | `configuracion:editar` | Sube (PNG, JPG o WEBP) o quita el QR. `422 IMAGEN_NO_VALIDA`, `413 IMAGEN_MUY_GRANDE` |
+| `GET /pagos/llaves/{id}/qr` | público | Imagen del QR, sin datos personales. `404 QR_NO_ENCONTRADO` |
+| `GET /pagos/llaves-portal` | token de deportista | `{gimnasio_nombre, llaves: [LlavePago]}` solo activas, de su gimnasio. Lo usan el portal y la app móvil |
+
+### W.3 Alertas internas · `/alertas`
+| Método y ruta | Contrato |
+|---|---|
+| `GET /alertas?tipo=&incluir_atendidas=` | `{generado_en, total, por_tipo, items: [{clave, tipo, severidad: info\|aviso\|critica, titulo, detalle, entidad, entidad_id?, fecha_referencia?, dias?, datos, permiso_requerido: {submodulo, accion}, atendida, atendida_en?, atendida_por?}]}`. Solo trae lo que quien consulta puede ver según sus permisos |
+| `GET /alertas/resumen` | Igual, con `items` vacío (conteo para la campana) |
+| `POST /alertas/atender` | Body `{clave, nota?}`. `204`. Una alerta atendida se oculta y vuelve si cambia su fecha de vencimiento |
+
+### W.4 Sync para el escritorio (estación, `device_token`)
+`GET /sync/pull` suma `facturacion` (sin credenciales), `facturas` recientes y las llaves en la fila `gimnasio`. `POST /sync/push` acepta
+`factura` en `venta`, `membresia_renovar` y `membresia_vender`; si la facturación está inactiva el cobro se registra igual y queda en
+revisión con `FACTURA_NO_EMITIDA`. Además: `GET /sync/facturas/{id}`, `POST /sync/facturas/{id}/transmitir`, `GET /sync/alertas`
+(la estación filtra con su matriz de permisos) y `POST /sync/alertas/atender`. `404` si la factura es de otro gimnasio.
+
+### E.7 App del socio (línea móvil, migraciones 110 a 112)
+Todas con el token del portal salvo las de `auth`. El gimnasio y el socio salen del token. Las rutas existentes de
+`/portal/*` no cambian para la web; solo se agregan campos opcionales.
+
+| Método y ruta | Entra | Sale |
+|---|---|---|
+| `POST /portal/auth/iniciar` | `{correo, forzar_pin?, subdominio?}` | Igual que antes. **Sin `subdominio`** (app): sin `forzar_pin` siempre `paso_siguiente: "password"`; con `forzar_pin` siempre `"pin"` y el mismo mensaje, exista o no el correo (el código solo se envía si hay ficha activa en un gimnasio operativo). Nunca 429 |
+| `POST /portal/auth/validar-pin` | `{correo, pin, subdominio?}` | Igual. Sin `subdominio`, todo error es `401 PIN_INVALIDO` con el mismo mensaje (también al tercer fallo) |
+| `POST /portal/auth/login` | `{correo, password, subdominio?}` | `{access_token, refresh_token, deportista}`. Sin `subdominio`: el gimnasio sale del correo; `401 CREDENCIALES_INVALIDAS` igual para correo inexistente; `429 CUENTA_BLOQUEADA_TEMPORALMENTE` tras 5 fallos en 30 min, también para correos que no existen; `403` de gimnasio suspendido solo con la contraseña correcta |
+| `POST /portal/auth/establecer-password` | Igual | Gana `refresh_token` |
+| `POST /portal/auth/refresh` | `{refresh_token}` | `{access_token, refresh_token}`. El refresh dura 30 días desde cada uso y rota. Errores: `401 SESION_INVALIDA` (no existe, vencido o revocado), `401 SESION_REVOCADA` (reuso de uno rotado: revoca toda la sesión y audita `REVOCAR_SESION_PORTAL`), `403 USUARIO_INACTIVO`, `403` gimnasio suspendido |
+| `POST /portal/auth/logout` | `{refresh_token}` | `204`, exista o no |
+| `GET /portal/tema` | — | `{gimnasio_nombre, logo_url?, primary_color?, secondary_color?, accent_color?}` |
+| `GET/PUT/DELETE /portal/perfil/foto` | `PUT {foto_base64}` | `{tiene_foto, data_url?, media_type?, bytes_size}`. Es la foto **del socio** (`socio_fotos`, WebP ≤ 64 KB); la de recepción (`deportista_fotos`, E-41) no se ve ni se cambia desde aquí. Subir y borrar quedan en auditoría. `422 FOTO_NO_VALIDA`, `413 FOTO_MUY_GRANDE` |
+| `GET /portal/rutina` | — | `{rutinas: [{id, nombre, asignada_en, entrenador_nombre?, items: [{orden, series?, reps?, peso_sugerido?, descanso_seg?, ejercicio: {id, nombre, instrucciones?, grupo_muscular?, equipo?, archivo_url?}}]}]}`. Solo activas, la más reciente primero; vacía si no hay |
+| `GET /portal/alertas` | — | `{estado, alertas: [{codigo, nivel: info\|aviso\|urgente, titulo, mensaje, fecha_referencia?, dias?}]}`. `codigo`: `MEMBRESIA_POR_VENCER` (umbral "por vencer" del gimnasio), `MEMBRESIA_EN_GRACIA` (`fecha_referencia` = último día que puede entrar), `MEMBRESIA_VENCIDA`, `MEMBRESIA_CONGELADA` (`fecha_referencia` = fin, si tiene), `MEMBRESIA_CANCELADA`, `SIN_MEMBRESIA`. Se calculan al pedirlas |
+
+Se retiraron `POST /tenant/resolver-correo` y `GET /tenant/config/theme` (revelaban el gimnasio de un correo sin
+sesión). Las llaves de pago del gimnasio las sirve `GET /pagos/llaves-portal`, del módulo de la web.

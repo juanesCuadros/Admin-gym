@@ -26,7 +26,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.sync.dependencias import EstacionAutenticada
-from app.modules.sync.schemas import PullResponse, SuscripcionEstacionDto
+from app.core.credencial_qr import llave_configurada, publica_hex
+from app.modules.sync.linea_web import COLUMNAS_FACTURACION, filas_facturacion
+from app.modules.sync.schemas import LlaveCredencialDto, PullResponse, SuscripcionEstacionDto
 
 LIMITE_POR_DEFECTO = 500
 LIMITE_MAXIMO = 1000
@@ -59,6 +61,25 @@ _TABLAS: List[tuple] = [
         AND created_at >= now() - interval '2 days'
         AND EXISTS (SELECT 1 FROM platform.venta_items i WHERE i.venta_id = platform.ventas.id AND i.tipo = 'pase_dia')
     """),
+    # QR firmado (E-44): solo el vigente de cada socio. La estación rechaza un QR con serie menor.
+    ("credenciales", "credenciales_qr", "uuid", "id, deportista_id, serie, vence", "AND reemplazada_en IS NULL"),
+    # Línea web, diciembre 2026 (docs/PLAN-LINEA-WEB-2026-12.md §5.1). Nunca viajan credenciales.
+    ("facturacion", "facturacion_config", "uuid", COLUMNAS_FACTURACION),
+    ("llaves_pago", "llaves_pago", "uuid", """
+        id, tipo, valor, titular, metodo, orden, activa,
+        CASE WHEN qr IS NULL THEN NULL ELSE '/api/v1/pagos/llaves/' || id || '/qr?v=' || qr_version END AS qr_url
+    """),
+    ("facturas", "facturas_electronicas", "uuid", """
+        id, venta_id, pago_membresia_id, estado, numero, cufe, qr_url, public_url, motivo, created_at
+    """, "AND created_at >= now() - interval '2 days'"),
+    # Fase 3B (parte 2) · lo que esta estación dejó por revisar y cómo lo resolvió el Jefe (E-34).
+    ("revisiones", "sync_revisiones", "uuid", """
+        id,
+        (SELECT o.operacion_id FROM platform.sync_operaciones o WHERE o.id = platform.sync_revisiones.operacion_id) AS operacion_id,
+        motivo_codigo, motivo, estado_revision, resolucion,
+        (SELECT s.nombre FROM platform.staff s WHERE s.id = platform.sync_revisiones.revisado_por) AS revisado_por_nombre,
+        revisado_en, nota_revision
+    """, "AND estacion_id = :e"),
 ]
 
 
@@ -104,6 +125,15 @@ class PullService:
         fila = res.mappings().first()
         return SuscripcionEstacionDto(**fila) if fila else None
 
+    @staticmethod
+    def _llaves_credencial() -> List[LlaveCredencialDto]:
+        """Llaves públicas con las que la estación verifica los QR sin red. Nunca la privada."""
+        llave = llave_configurada()
+        if llave is None:
+            return []
+        kid, privada = llave
+        return [LlaveCredencialDto(kid=kid, publica=publica_hex(privada))]
+
     @classmethod
     async def pull(
         cls, session: AsyncSession, estacion: EstacionAutenticada, cursor: Optional[str], limite: int, version_app: Optional[str]
@@ -138,6 +168,8 @@ class PullService:
             filtro_extra = resto[0] if resto else ""
             filtro_gym = "id = :g" if tabla == "tenant" else "gimnasio_id = :g"
             params: Dict[str, Any] = {"g": gym_id, "desde": estado["d"], "n": restante + 1}
+            if ":e" in filtro_extra:
+                params["e"] = estacion.id
             pagina = ""
             if ultimo is not None:
                 pagina = f"AND (sync_xid, id) > (:ux, CAST(:uid AS {tipo_id}))"
@@ -180,6 +212,7 @@ class PullService:
             {"v": version_app, "id": estacion.id, "g": gym_id},
         )
 
+        await filas_facturacion(session, gym_id, cambios["facturacion"])
         eliminados = [{"tabla": e["tabla"], "id": e["registro_id"]} for e in cambios.pop("eliminados")]
         return PullResponse(
             epoca=estado["e"],
@@ -189,5 +222,6 @@ class PullService:
             cambios=cambios,
             eliminados=eliminados,
             suscripcion=await cls._suscripcion(session, gym_id),
+            llaves_credencial=cls._llaves_credencial(),
             servidor_ahora=datetime.now(timezone.utc),
         )

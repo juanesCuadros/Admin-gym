@@ -1,5 +1,6 @@
 import type { EstadoDeportista } from '../utils/estadoDeportista';
 import type { PagoMembresiaResponseDto } from './caja.types';
+import type { SolicitudFactura } from './facturacion.types';
 
 export interface PlanResponse {
   id: string;
@@ -49,6 +50,7 @@ export interface PagoVenta {
   precio_cobrado?: number;
   motivo_descuento?: string;
   valor_recibido?: number;
+  factura?: SolicitudFactura;
 }
 
 export interface AsignarMembresiaRequest {

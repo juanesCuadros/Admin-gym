@@ -145,6 +145,7 @@ class MembresiasService:
                 valor_recibido=pago.valor_recibido,
                 precio_cobrado=pago.precio_cobrado,
                 motivo_descuento=pago.motivo_descuento,
+                factura=pago.factura,
             ),
             venta=True,
         )

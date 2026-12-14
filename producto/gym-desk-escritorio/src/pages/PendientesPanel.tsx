@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { CheckCircle2, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
 import { useToast } from '@web/contexts/ToastContext';
@@ -35,11 +35,29 @@ const ACCION: Record<string, string> = {
 const TIPO: Record<string, string> = {
   ingreso: 'Ingreso de cliente',
   cortesia: 'Ingreso de cortesía',
+  turno_abrir: 'Apertura de caja',
+  turno_cerrar: 'Cierre de caja',
+  venta: 'Venta',
+  egreso: 'Egreso de caja',
+  membresia_renovar: 'Renovación de membresía',
+  membresia_vender: 'Venta de plan',
+  huella_enrolar: 'Registro de huella',
+};
+
+/** Cómo resolvió el Jefe, en la web, lo que quedó por revisar (E-34). */
+const RESUELTA: Record<string, string> = {
+  visto: 'Revisada',
+  aplicar: 'Aplicada',
+  ajustar: 'Ajustada',
+  anular: 'Anulada',
 };
 
 function nota(item: ItemCola): string {
   if (item.estado === 'pendiente') return item.intentos > 0 ? 'Se volverá a intentar cuando haya conexión.' : 'Sube sola cuando haya conexión.';
   if (item.estado === 'retenida') return item.mensaje ?? 'Espera a que se resuelva otra operación.';
+  if (item.estado === 'pendiente_revision' && item.resolucion) {
+    return `${item.revisado_por_nombre ?? 'El Jefe'}: ${item.nota_revision ?? ''}`.trim();
+  }
   if (item.estado === 'pendiente_revision') return item.mensaje ?? 'El Jefe debe revisarla en el sistema web.';
   if (item.estado === 'error') return item.mensaje ?? 'El servidor no la aceptó.';
   return '';
@@ -120,6 +138,31 @@ export const PendientesPanel: React.FC<{ estacion: EstadoEstacion; onCerrar: () 
           >
             {historial ? 'Ver solo pendientes' : 'Ver historial'}
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={<ClipboardCopy size={15} />}
+            isLoading={ocupado === 'diagnostico'}
+            onClick={() =>
+              void accion(
+                'diagnostico',
+                async () => {
+                  const d = await estacionService.diagnostico();
+                  const texto = [
+                    `GymDesk ${d.version_app} · estación ${d.estacion ?? 'sin nombre'}`,
+                    d.cola ? `Cola: ${d.cola.por_enviar} por subir, ${d.cola.con_error} con error, ${d.cola.por_revisar} por revisar` : '',
+                    d.carpeta_registro ? `Registro: ${d.carpeta_registro}` : '',
+                    '',
+                    ...d.registro,
+                  ].join('\n');
+                  await navigator.clipboard.writeText(texto);
+                },
+                'Diagnóstico copiado: pégalo en el mensaje a soporte',
+              )
+            }
+          >
+            Copiar diagnóstico
+          </Button>
           <Button variant="ghost" size="sm" leftIcon={<X size={15} />} onClick={onCerrar}>
             Cerrar
           </Button>
@@ -163,7 +206,11 @@ export const PendientesPanel: React.FC<{ estacion: EstadoEstacion; onCerrar: () 
                   <td>{(item.accion && ACCION[item.accion]) ?? item.accion ?? TIPO[item.tipo] ?? item.tipo}</td>
                   <td>{item.staff_nombre ?? '—'}</td>
                   <td>
-                    <Badge variant={ESTADO[item.estado].variante}>{ESTADO[item.estado].texto}</Badge>
+                    {item.estado === 'pendiente_revision' && item.resolucion ? (
+                      <Badge variant={item.resolucion === 'anular' ? 'danger' : 'success'}>{RESUELTA[item.resolucion] ?? 'Revisada'}</Badge>
+                    ) : (
+                      <Badge variant={ESTADO[item.estado].variante}>{ESTADO[item.estado].texto}</Badge>
+                    )}
                   </td>
                   <td className="gd-nota">{nota(item)}</td>
                   <td>

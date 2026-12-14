@@ -146,26 +146,50 @@ hoy") → Pantalla TV conecta por `wss://` sin errores en consola. Contraseña m
 
 ## 3. Operación
 
-### 3.1 Actualizar a una nueva versión
+### 3.1 Actualizar a una nueva versión (CI/CD)
 
-```bash
-cd ~/gymos && git pull
-~/gymos/infra/backup/respaldo.sh                   # respaldo antes de tocar nada
-cd infra && docker compose up -d --build && docker compose ps
-# Si cambió infra/nginx/gymos.conf:
-docker exec resttodash-nginx nginx -t && docker exec resttodash-nginx nginx -s reload
+Desde el 22-nov-2026 se despliega solo: **un merge a `main` con el CI en verde sale a producción**.
+
 ```
+PR ──► CI (.github/workflows/ci.yml): pruebas del GW y del SA contra Postgres real, migraciones dos veces,
+       RLS de tablas nuevas, lint y build de las 3 webs, escritorio (si cambió). Check obligatorio: "CI completo".
+merge a main ──► CI otra vez sobre main ──► CD (.github/workflows/cd.yml):
+       1. compila las 5 imágenes en GitHub y las publica en GHCR con el sha del commit
+       2. SSH al VPS (candado compartido con resttodash) → git reset --hard <sha> → infra/desplegar.sh <sha>:
+          respaldo previo → migraciones pendientes → contenedores nuevos → espera salud
+          → si algo no queda sano, vuelve solo a la imagen anterior → recarga nginx si cambió gymos.conf
+```
+
+El VPS ya no compila (`--no-build`): solo descarga imágenes. Lo editado a mano en `~/gymos` se pierde en el
+siguiente despliegue (el `.env` no, porque no está en git).
+
+**Configuración, una sola vez (requiere admin del repo):**
+
+| Dónde | Qué |
+|---|---|
+| VPS, usuario `deploy` | Llave SSH solo para GitHub: `ssh-keygen -t ed25519 -f ~/.ssh/github_actions -N "" -C github-actions-gymdesk` y `cat ~/.ssh/github_actions.pub >> ~/.ssh/authorized_keys` |
+| VPS, una vez | Registro de migraciones: `cd ~/gymos && DB_CONTENEDOR=gymos-prod-db-1 sh infra/migrar.sh --baseline 081` y luego `--estado` (debe decir `Pendientes: 0`) |
+| GitHub → Secrets | `SSH_HOST` (179.236.234.196), `SSH_USER` (deploy), `SSH_PORT` (22), `SSH_PRIVATE_KEY` (contenido de `~/.ssh/github_actions`) |
+| GitHub → Variables | `BASE_DOMAIN`, `CONTACTO_WHATSAPP`, `CONTACTO_MVC`, `MODULOS_ACTIVOS` (los mismos valores del `infra/.env` del VPS; se hornean en las webs). `DEPLOY_ENABLED=true` al final |
+| GitHub → Branches | Protección de `main`: exigir PR y el check **CI completo** |
+
+**A mano (sin GitHub):** `cd ~/gymos && git fetch && git reset --hard <sha> && sh infra/desplegar.sh <sha>`
+(las imágenes de ese sha deben existir en GHCR; si no, lanzar el workflow CD a mano con ese sha).
 
 ### 3.2 Cambios de esquema
 
-No hay runner de migraciones. `01_schema.sql` es la fuente única del esquema (solo aplica en una BD nueva); en
-producción, cada cambio se aplica con su archivo de `infra/db/migrations/`:
+`01_schema.sql` arma una base nueva y ya incluye las migraciones hasta la 065. En una base existente, las
+migraciones de `infra/db/migrations/` las aplica `infra/migrar.sh`, que lleva el registro en
+`public.schema_migrations` y aplica cada archivo una sola vez. El despliegue lo corre solo.
+
+Reglas para una migración nueva:
+- Número siguiente al último, idempotente (`IF NOT EXISTS`…) y con `BEGIN`/`COMMIT` propio.
+- **Compatible con la versión anterior del código**: el despliegue migra antes de cambiar los contenedores, y si
+  la versión nueva falla se vuelve a la imagen anterior, no al esquema anterior.
+- Una migración ya aplicada no se edita: el runner lo detecta (checksum) y se detiene.
 
 ```bash
-~/gymos/infra/backup/respaldo.sh
-cd ~/gymos/infra
-docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/migrations/NNN_nombre.sql
-docker compose restart api super-admin-api
+cd ~/gymos && DB_CONTENEDOR=gymos-prod-db-1 sh infra/migrar.sh --estado   # qué hay aplicado y qué falta
 ```
 
 ### 3.3 Agregar un gimnasio con subdominio propio
@@ -193,24 +217,26 @@ docker logs --tail 100 resttodash-nginx 2>&1 | grep gymdesk
 
 Los logs rotan solos (10 MB × 3 por contenedor).
 
-### 3.5 Rollback de código
+### 3.5 Volver a una versión anterior
 
-```bash
-cd ~/gymos && git log --oneline -10
-git checkout <commit_bueno> && cd infra && docker compose up -d --build
-# Volver a la rama cuando esté corregido: git checkout main && git pull
-```
-
-Si la versión mala alcanzó a migrar el esquema, el rollback de código no basta: restaurar el respaldo previo (4.3).
+GitHub → Actions → **CD** → *Run workflow* con el sha bueno (o en el VPS: `sh infra/desplegar.sh <sha>`). Las
+imágenes de cada commit quedan en GHCR. El esquema no se revierte: si la versión mala alcanzó a migrar algo
+incompatible, restaurar el respaldo previo al despliegue (`~/gymos-respaldos/predespliegue/`, ver 4.3).
 
 ## 4. Respaldos
 
 ### 4.1 Qué se respalda
 
-- BD completa (`pg_dump -Fc`) cada día a las 3:00 a. m. (Bogotá): 7 diarios + 4 semanales (domingos).
-- Copia espejo en Google Drive (`drive:gymos-respaldos`) con rclone.
-- `infra/.env` **no** va en el respaldo automático: guardar una copia en un gestor de contraseñas (sin ella, las
-  huellas cifradas con `BIOMETRIC_ENCRYPTION_KEY` no se pueden leer).
+> **Verificado el 22-nov-2026.** El respaldo que corre de verdad NO es `infra/backup/respaldo.sh`: es
+> `/root/backups/respaldar.sh`, de root, desde `/etc/cron.d/respaldos` a las 2:15 a. m. Respalda en un solo
+> archivo cifrado con age: cafepos y roles de resttodash, `gymos_db` y roles de GymDesk, y las carpetas `infra/`
+> de los dos proyectos (incluido el `.env`). Lo sube con rclone al remoto `respaldo:vps-hostinger` y conserva 7
+> diarios y 4 semanales (8 y 35 días en el remoto). Log: `/var/log/respaldos.log`. La llave privada de age debe
+> estar fuera del VPS. El script vive solo en el VPS (pendiente: versionarlo).
+>
+> Además, cada despliegue deja un `pg_dump` previo en `~/gymos-respaldos/predespliegue/` (los 5 últimos).
+>
+> Lo de abajo (4.2) es el script original de GymOS, que no está instalado.
 
 ### 4.2 Instalación (una vez)
 

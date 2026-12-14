@@ -28,7 +28,7 @@ export function useNavegacionVisible(): GrupoVisible[] {
   const { hasPermission, isJefe } = useAuth();
 
   const subsVisibles = (m: ModuloNav): SubmoduloNav[] =>
-    submodulosActivos(m).filter((s) => !s.soloJefe || isJefe);
+    submodulosActivos(m).filter((s) => (!s.soloJefe || isJefe) && (!s.permiso || hasPermission(s.permiso, 'leer')));
 
   const puedeVer = (m: ModuloNav): boolean => {
     if (!moduloActivoEnDespliegue(m)) return false;

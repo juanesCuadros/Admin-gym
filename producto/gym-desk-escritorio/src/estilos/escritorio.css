@@ -1262,6 +1262,12 @@ button.gd-sync:hover {
 .gd-pago-valor:focus-within { border-color: var(--primary); }
 .gd-pago-valor span { color: var(--text-muted); font-weight: 600; }
 .gd-pago-valor input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; text-align: right; font: 700 1.2rem var(--font-sans); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.gd-pago-llave { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--border-default, #cbd5e1); background: var(--bg-surface-elevated, #f8fafc); }
+.gd-pago-llave img { width: 112px; height: 112px; object-fit: contain; border-radius: 8px; background: #fff; }
+.gd-pago-llave > div { display: flex; flex-direction: column; min-width: 0; }
+.gd-pago-llave span { font-size: .82rem; color: var(--text-secondary); font-weight: 600; }
+.gd-pago-llave strong { font-size: 1.5rem; letter-spacing: .02em; overflow-wrap: anywhere; }
+.gd-pago-llave small { color: var(--text-secondary); }
 .gd-pago-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .gd-pago-resumen > div { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 12px; background: var(--bg-surface-elevated, #f8fafc); }
 .gd-pago-resumen span { font-size: .82rem; color: var(--text-secondary); font-weight: 600; }
@@ -1273,3 +1279,34 @@ button.gd-sync:hover {
 .gd-pago-nota textarea { resize: none; padding: 10px 12px; border: 1.5px solid var(--border-color); border-radius: 10px; font: 400 .95rem var(--font-sans); color: var(--text-primary); background: var(--bg-surface); }
 .gd-pago-nota textarea:focus { outline: 0; border-color: var(--primary); }
 .gd-pago-agregar-nota { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--primary); font: 600 .9rem var(--font-sans); cursor: pointer; padding: 4px 0; }
+/* Aviso de versión nueva (fase 6). */
+.gd-franja-info {
+  background: var(--info-light, rgba(37, 99, 235, 0.08));
+  color: var(--info, #1d4ed8);
+  border-bottom: 1px solid var(--info-border, rgba(37, 99, 235, 0.25));
+}
+
+/* Alertas internas en Inicio */
+.gd-alertas header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.gd-alertas header small { color: var(--text-secondary); }
+.gd-alertas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 240px; overflow-y: auto; }
+.gd-alerta { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--bg-surface-elevated, #f8fafc); border-left: 4px solid var(--border-default, #cbd5e1); }
+.gd-alerta.aviso { border-left-color: #d97706; }
+.gd-alerta.critica { border-left-color: #dc2626; }
+.gd-alerta > div { display: flex; flex-direction: column; min-width: 0; }
+.gd-alerta small { color: var(--text-secondary); }
+.gd-alerta button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-default, #cbd5e1); background: transparent; cursor: pointer; font-weight: 600; }
+.gd-alerta button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Factura electrónica al cobrar y en el recibo */
+.gd-factura { display: grid; gap: 8px; margin-top: 10px; }
+.gd-factura-pide { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.gd-factura-campos { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px 10px; padding: 12px; border-radius: 12px; background: var(--bg-surface-elevated, #f8fafc); }
+.gd-factura-campos label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gd-factura-campos label.ancha { grid-column: 1 / -1; }
+.gd-factura-campos label.dv input { width: 52px; }
+.gd-factura-campos span { font-size: .78rem; font-weight: 600; color: var(--text-secondary); }
+.gd-factura-campos input, .gd-factura-campos select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border-default, #cbd5e1); background: var(--bg-surface, #fff); color: inherit; font: inherit; }
+.gd-recibo-factura { text-align: center; display: grid; gap: 4px; justify-items: center; }
+.gd-recibo-factura img { width: 120px; height: 120px; }
+.gd-recibo-factura .cufe { font-size: .62rem; word-break: break-all; }

@@ -43,8 +43,9 @@ async def test_revisar_exige_nota_queda_en_auditoria_y_solo_se_hace_una_vez(clie
 
     assert (await cliente.post(url, json={"resolucion": "visto", "nota": "ok"}, headers=headers)).status_code == 422
     assert (await cliente.post(url, json={"resolucion": "visto", "nota": "      "}, headers=headers)).status_code == 422
-    # Aplicar, ajustar y anular son para dinero: aún no existen.
-    assert (await cliente.post(url, json={"resolucion": "anular", "nota": "No debió entrar"}, headers=headers)).status_code == 422
+    # Aplicar, ajustar y anular son para dinero: aquí no existen (409 RESOLUCION_NO_DISPONIBLE).
+    no_disponible = await cliente.post(url, json={"resolucion": "anular", "nota": "No debió entrar"}, headers=headers)
+    assert no_disponible.status_code == 409 and cod(no_disponible) == "RESOLUCION_NO_DISPONIBLE"
 
     r = await cliente.post(url, json={"resolucion": "visto", "nota": "Hablé con Laura, renueva mañana"}, headers=headers)
     assert r.status_code == 200, r.text

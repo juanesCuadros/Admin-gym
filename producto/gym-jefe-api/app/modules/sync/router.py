@@ -1,4 +1,5 @@
 """GymDesk Escritorio: administración de estaciones (Jefe) y sincronización (estación)."""
+from datetime import date
 from typing import Annotated, List, Literal, Optional
 from uuid import UUID
 
@@ -12,9 +13,16 @@ from app.modules.sync.dependencias import Estacion, EstacionOperativa
 from app.modules.sync.estaciones import EstacionesService
 from app.modules.sync.pull import LIMITE_MAXIMO, LIMITE_POR_DEFECTO, PullService
 from app.modules.deportistas.schemas import MedicionCorporalResponse
-from app.modules.sync import caja, clientes, huellas, ingresos, membresias
+from app.modules.gastos.schemas import ReporteResultadoResponse
+from app.modules.sync import caja, clientes, errores, huellas, ingresos, membresias, reportes
 from app.modules.sync.push import MANEJADORES, PushService
-from app.modules.sync.revisiones import ListadoRevisionesResponse, RevisarRequest, RevisionDto, RevisionesService
+from app.modules.sync.revisiones import (
+    ListadoRevisionesResponse,
+    MembresiaDestinoDto,
+    RevisarRequest,
+    RevisionDto,
+    RevisionesService,
+)
 from app.modules.sync.schemas import (
     ActivarEstacionRequest,
     CrearEstacionRequest,
@@ -148,6 +156,16 @@ async def registrar_medicion_cliente(
     return await clientes.registrar_medicion(session, estacion, deportista_id, data)
 
 
+@sync_router.get(
+    "/reportes/resultado", response_model=ReporteResultadoResponse,
+    summary="Cuadre mensual desde la estación: ingresos menos gastos del periodo, igual que en la web. Exige conexión (E-35)",
+)
+async def cuadre_resultado(
+    estacion: EstacionOperativa, session: Sesion, desde: date = Query(...), hasta: date = Query(...), staff_id: UUID = Query(...),
+):
+    return await reportes.resultado(session, estacion, desde, hasta, staff_id)
+
+
 @sync_router.post(
     "/push", response_model=PushResponse,
     summary="Recibe lo que la estación hizo sin red. Se acepta aunque el gimnasio esté bloqueado",
@@ -175,7 +193,37 @@ async def listar_revisiones(
 
 @sync_router.post(
     "/revisiones/{revision_id}/revisar", response_model=RevisionDto,
-    summary="Cerrar una revisión con nota. Solo el Jefe, una sola vez",
+    summary="Cerrar una revisión con nota: visto, aplicar, ajustar o anular con devolución. Solo el Jefe, una sola vez",
 )
-async def revisar(revision_id: Annotated[UUID, Path()], data: RevisarRequest, jefe: Jefe, session: Sesion):
-    return await RevisionesService.revisar(session, jefe.gimnasio_id, revision_id, jefe.id, jefe.nombre, data)
+async def revisar(
+    revision_id: Annotated[UUID, Path()], data: RevisarRequest, jefe: Jefe, session: Sesion,
+    x_idempotency_key: Annotated[Optional[str], Header(alias="X-Idempotency-Key", max_length=128)] = None,
+):
+    return await RevisionesService.revisar(session, jefe.gimnasio_id, revision_id, jefe.id, jefe.nombre, data, x_idempotency_key)
+
+
+@sync_router.get(
+    "/revisiones/{revision_id}/destinos", response_model=List[MembresiaDestinoDto],
+    summary="Membresías vigentes del cliente que pueden recibir los días de un pago por revisar",
+)
+async def destinos_revision(revision_id: Annotated[UUID, Path()], jefe: Jefe, session: Sesion):
+    return await RevisionesService.destinos(session, jefe.gimnasio_id, revision_id)
+
+
+# =============================================================================
+# Registro de errores de las estaciones (fase 6)
+# =============================================================================
+@sync_router.post(
+    "/errores", response_model=errores.SubirErroresResponse,
+    summary="La estación sube, agrupados, sus errores técnicos (sin datos personales). Se acepta aunque el gimnasio esté bloqueado",
+)
+async def subir_errores(data: errores.SubirErroresRequest, estacion: Estacion, session: Sesion):
+    return await errores.subir(session, estacion, data)
+
+
+@estaciones_router.get(
+    "/{estacion_id}/errores", response_model=List[errores.ErrorEstacionDto],
+    summary="Últimos errores técnicos que reportó una estación (para soporte). Solo el Jefe",
+)
+async def errores_estacion(estacion_id: Annotated[UUID, Path()], jefe: Jefe, session: Sesion):
+    return await errores.listar(session, jefe.gimnasio_id, estacion_id)

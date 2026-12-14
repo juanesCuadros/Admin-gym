@@ -46,6 +46,9 @@ import { CargaInicialPage } from './pages/configuracion/CargaInicialPage';
 import { EstacionesPage } from './pages/configuracion/EstacionesPage';
 import { LandingGimnasioPage } from './pages/publico/LandingGimnasioPage';
 import { AvisosVencimientoPage } from './pages/membresias/AvisosVencimientoPage';
+import { AlertasPage } from './pages/alertas/AlertasPage';
+import { FacturasPage } from './pages/caja/FacturasPage';
+import { ConfigFacturacionPage } from './pages/configuracion/ConfigFacturacionPage';
 import { GastosPage } from './pages/gastos/GastosPage';
 import { TurnosTrabajoPage } from './pages/personal/TurnosTrabajoPage';
 
@@ -96,6 +99,7 @@ export const App: React.FC = () => {
               <Route element={<ProtectedRoute />}>
                 <Route element={<AppLayout />}>
                   <Route path="/inicio" element={<DashboardPage />} />
+                  <Route path="/alertas" element={<AlertasPage />} />
 
                   {/* Submódulos apagados con VITE_MODULOS_ACTIVOS: su ruta lleva a Inicio */}
                   <Route element={<RutaModuloActivo />}>
@@ -110,6 +114,10 @@ export const App: React.FC = () => {
                       <Route path="/caja" element={<CajaPage />} />
                       <Route path="/caja/punto-de-venta" element={<PuntoDeVentaPage />} />
                       <Route path="/caja/historial" element={<HistorialTurnosPage />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute requiredSubmodule="facturacion" />}>
+                      <Route path="/caja/facturas" element={<FacturasPage />} />
                     </Route>
 
                     <Route element={<ProtectedRoute requiredSubmodule="deportistas" />}>
@@ -157,6 +165,7 @@ export const App: React.FC = () => {
                     <Route element={<ProtectedRoute requiredSubmodule="configuracion" />}>
                       <Route path="/configuracion" element={<ConfigGeneralPage />} />
                       <Route path="/configuracion/landing" element={<ConfigLandingPage />} />
+                      <Route path="/configuracion/facturacion" element={<ConfigFacturacionPage />} />
                       <Route path="/configuracion/metodos-pago" element={<Navigate to="/configuracion" replace />} />
                       <Route path="/configuracion/parametros" element={<Navigate to="/configuracion" replace />} />
                     </Route>

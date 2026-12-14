@@ -19,6 +19,7 @@ import {
 } from '../../utils/formato';
 import type { InfoGymResponse } from '../../types/myGym.types';
 import { ConfigMetodosPagoPage } from './ConfigMetodosPagoPage';
+import { ConfigLlavesPago } from './ConfigLlavesPago';
 import { ConfigParametrosPage } from './ConfigParametrosPage';
 
 interface FormInfo {
@@ -283,6 +284,9 @@ export const ConfigGeneralPage: React.FC = () => {
           refrescarVersion();
         }}
       />
+
+      <h2 style={tituloSeccion}>Llaves de pago (Nequi, Daviplata, Bre-B)</h2>
+      <ConfigLlavesPago key={`llaves-${revMetodos}`} />
 
       <h2 style={tituloSeccion}>Parámetros</h2>
       <ConfigParametrosPage

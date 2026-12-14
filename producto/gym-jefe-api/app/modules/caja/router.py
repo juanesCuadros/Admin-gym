@@ -30,6 +30,7 @@ from app.modules.caja.schemas import (
     VentaResponseDto,
 )
 from app.modules.caja.service import CajaService
+from app.modules.facturacion.service import FacturacionService
 
 router = APIRouter(prefix="/caja", tags=["03. Caja y Turnos"])
 
@@ -309,7 +310,7 @@ async def registrar_venta(
 
 @router.post(
     "/ventas/{venta_id}/anular",
-    response_model=Dict[str, str],
+    response_model=Dict[str, Optional[str]],
     summary="Anular venta, reingresar stock y registrar egreso en turno actual (RF-12)"
 )
 async def anular_venta(
@@ -327,6 +328,9 @@ async def anular_venta(
     - Registra el movimiento contable en `platform.devoluciones`.
     - Genera registro inmutable en auditoría con hash-chain.
     """
+    await FacturacionService.exigir_anulacion_permitida(
+        session, current_staff.gimnasio_id, current_staff.rol, venta_id=venta_id
+    )
     await CajaService.anular_venta(
         session=session,
         gym_id=current_staff.gimnasio_id,
@@ -336,7 +340,15 @@ async def anular_venta(
         data=data,
         idempotency_key=x_idempotency_key,
     )
-    return {"mensaje": "Venta anulada y devolución registrada exitosamente", "venta_id": str(venta_id)}
+    nota_id = await FacturacionService.al_anular_cobro(
+        session, current_staff.gimnasio_id, venta_id=venta_id, motivo=data.motivo,
+        staff_id=current_staff.id, staff_nombre=current_staff.nombre,
+    )
+    return {
+        "mensaje": "Venta anulada y devolución registrada exitosamente",
+        "venta_id": str(venta_id),
+        "nota_credito_id": str(nota_id) if nota_id else None,
+    }
 
 
 # =============================================================================
@@ -382,7 +394,7 @@ async def registrar_pago_membresia(
 
 @router.post(
     "/pagos-membresia/{pago_id}/anular",
-    response_model=Dict[str, str],
+    response_model=Dict[str, Optional[str]],
     summary="Anular pago de membresía y revertir vigencia sin alterar accesos históricos (RF-16)"
 )
 async def anular_pago_membresia(
@@ -399,6 +411,9 @@ async def anular_pago_membresia(
     - Mantiene inalterados e inmutables los registros históricos de check-ins previos.
     - Marca el pago como anulado con justificación obligatoria y auditoría.
     """
+    await FacturacionService.exigir_anulacion_permitida(
+        session, current_staff.gimnasio_id, current_staff.rol, pago_membresia_id=pago_id
+    )
     await CajaService.anular_pago_membresia(
         session=session,
         gym_id=current_staff.gimnasio_id,
@@ -408,7 +423,15 @@ async def anular_pago_membresia(
         data=data,
         idempotency_key=x_idempotency_key,
     )
-    return {"mensaje": "Pago de membresía anulado y vigencia revertida", "pago_id": str(pago_id)}
+    nota_id = await FacturacionService.al_anular_cobro(
+        session, current_staff.gimnasio_id, pago_membresia_id=pago_id, motivo=data.motivo,
+        staff_id=current_staff.id, staff_nombre=current_staff.nombre,
+    )
+    return {
+        "mensaje": "Pago de membresía anulado y vigencia revertida",
+        "pago_id": str(pago_id),
+        "nota_credito_id": str(nota_id) if nota_id else None,
+    }
 
 
 # =============================================================================

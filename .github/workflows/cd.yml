@@ -1,0 +1,121 @@
+# CD de GymDesk: cuando el CI de main termina en verde, compila las imágenes y las despliega en el VPS.
+#
+# Sigue el modelo de resttodash (imágenes en GHCR, el VPS no compila, deploy por SSH con candado
+# compartido), con tres diferencias:
+#   - Solo despliega si el CI de ESE commit pasó (workflow_run). En resttodash el push despliega aunque
+#     algo esté roto.
+#   - Las imágenes llevan el sha del commit, así siempre hay a qué versión volver.
+#   - infra/desplegar.sh aplica migraciones, verifica salud y revierte solo si la versión nueva falla.
+#
+# Interruptor: la variable DEPLOY_ENABLED=true (Settings > Secrets and variables > Actions > Variables).
+# Mientras no esté, se compilan y publican las imágenes pero no se toca el VPS.
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit a desplegar (vacío = el último de main). Sirve para volver a una versión anterior.'
+        required: false
+
+concurrency:
+  group: cd-produccion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  SHA: ${{ github.event.inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  imagenes:
+    name: Imagen ${{ matrix.nombre }}
+    # Solo un push a main que pasó el CI (no un PR, no un CI fallido), o un lanzamiento a mano.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { nombre: gymdesk-api,               contexto: producto/gym-jefe-api }
+          - { nombre: gymdesk-web,               contexto: producto/gym-jefe-web }
+          - { nombre: gymdesk-super-admin-api,   contexto: plataforma/super-admin-api }
+          - { nombre: gymdesk-super-admin-vista, contexto: plataforma/super-admin-vista }
+          - { nombre: gymdesk-sitio-publico,     contexto: plataforma/sitio-publico }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - name: Dueño del registro en minúsculas (GHCR no acepta mayúsculas)
+        run: echo "REGISTRO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Los VITE_* se hornean en el bundle al compilar: vienen de las variables del repo (no son secretos).
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.contexto }}
+          push: true
+          tags: |
+            ${{ env.REGISTRO }}/${{ matrix.nombre }}:${{ env.SHA }}
+            ${{ env.REGISTRO }}/${{ matrix.nombre }}:latest
+          build-args: |
+            VITE_API_URL=/api/v1
+            VITE_DOMINIO_BASE=${{ vars.BASE_DOMAIN || 'gymdeskcolombia.com' }}
+            VITE_CONTACTO_WHATSAPP=${{ vars.CONTACTO_WHATSAPP }}
+            VITE_MVC_CONTACTO=${{ vars.CONTACTO_MVC }}
+            VITE_MODULOS_ACTIVOS=${{ vars.MODULOS_ACTIVOS }}
+          cache-from: type=gha,scope=${{ matrix.nombre }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.nombre }}
+
+  desplegar:
+    name: Desplegar al VPS
+    needs: imagenes
+    runs-on: ubuntu-latest
+    environment: produccion
+    steps:
+      - name: Avisar si los despliegues están apagados
+        if: vars.DEPLOY_ENABLED != 'true'
+        run: |
+          echo "::warning::DEPLOY_ENABLED no está en 'true'. Las imágenes de ${SHA} quedaron publicadas, pero NO se tocó el VPS."
+
+      - name: Desplegar por SSH
+        if: vars.DEPLOY_ENABLED == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USUARIO: ${{ github.actor }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+          timeout: 60s
+          command_timeout: 15m
+          envs: SHA,GHCR_TOKEN,GHCR_USUARIO
+          script: |
+            set -e
+            # Mismo candado que los despliegues de resttodash: comparten VPS y nginx de entrada, y dos
+            # despliegues a la vez se pisan. El segundo espera a que el primero termine.
+            (
+              flock -w 600 200 || { echo "Timeout esperando el candado de despliegue"; exit 1; }
+              echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USUARIO" --password-stdin
+              cd ~/gymos
+              # reset --hard: el repo es la única fuente de verdad. Lo editado a mano en el VPS se pierde
+              # (el .env no, porque no está en git).
+              git fetch origin main
+              git reset --hard "$SHA"
+              sh infra/desplegar.sh "$SHA"
+              docker logout ghcr.io || true
+            ) 200>~/.resttodash-deploy.lock

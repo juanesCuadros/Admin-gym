@@ -40,7 +40,10 @@ def validar_password_segura(password: str) -> str:
 
 class IniciarAccesoDeportistaRequest(BaseModel):
     correo: EmailStr = Field(..., description="Correo electrónico del deportista")
-    subdominio: str = Field(..., min_length=2, max_length=63, description="Subdominio obligatorio del gimnasio")
+    subdominio: Optional[str] = Field(
+        None, min_length=2, max_length=63,
+        description="Subdominio del gimnasio (portal web). Sin él (app móvil), el servidor resuelve el gimnasio por el correo y no lo revela",
+    )
     forzar_pin: bool = Field(
         False,
         description="Si es true, envía un nuevo código PIN incluso si el deportista ya tenía contraseña (recuperación/reenvío)",
@@ -53,8 +56,8 @@ class IniciarAccesoDeportistaRequest(BaseModel):
 
     @field_validator("subdominio")
     @classmethod
-    def normalizar_subdominio(cls, v: str) -> str:
-        return v.strip().lower()
+    def normalizar_subdominio(cls, v: Optional[str]) -> Optional[str]:
+        return v.strip().lower() if v else None
 
 
 class IniciarAccesoDeportistaResponse(BaseModel):
@@ -67,7 +70,10 @@ class IniciarAccesoDeportistaResponse(BaseModel):
 class ValidarPinDeportistaRequest(BaseModel):
     correo: EmailStr = Field(..., description="Correo electrónico del deportista")
     pin: str = Field(..., min_length=6, max_length=6, description="Código PIN numérico de 6 dígitos")
-    subdominio: str = Field(..., min_length=2, max_length=63, description="Subdominio obligatorio del gimnasio")
+    subdominio: Optional[str] = Field(
+        None, min_length=2, max_length=63,
+        description="Subdominio del gimnasio (portal web). Sin él (app móvil), el servidor resuelve el gimnasio por el correo y no lo revela",
+    )
 
     @field_validator("correo")
     @classmethod
@@ -76,8 +82,8 @@ class ValidarPinDeportistaRequest(BaseModel):
 
     @field_validator("subdominio")
     @classmethod
-    def normalizar_subdominio(cls, v: str) -> str:
-        return v.strip().lower()
+    def normalizar_subdominio(cls, v: Optional[str]) -> Optional[str]:
+        return v.strip().lower() if v else None
 
     @field_validator("pin")
     @classmethod
@@ -114,7 +120,10 @@ class EstablecerPasswordDeportistaRequest(BaseModel):
 class LoginPasswordDeportistaRequest(BaseModel):
     correo: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
-    subdominio: str = Field(..., min_length=2, max_length=63, description="Subdominio obligatorio del gimnasio")
+    subdominio: Optional[str] = Field(
+        None, min_length=2, max_length=63,
+        description="Subdominio del gimnasio (portal web). Sin él (app móvil), el servidor resuelve el gimnasio por el correo y no lo revela",
+    )
 
     @field_validator("correo")
     @classmethod
@@ -123,8 +132,8 @@ class LoginPasswordDeportistaRequest(BaseModel):
 
     @field_validator("subdominio")
     @classmethod
-    def normalizar_subdominio(cls, v: str) -> str:
-        return v.strip().lower()
+    def normalizar_subdominio(cls, v: Optional[str]) -> Optional[str]:
+        return v.strip().lower() if v else None
 
 
 class DeportistaAuthPerfilDto(BaseModel):
@@ -142,6 +151,26 @@ class DeportistaAuthPerfilDto(BaseModel):
 class LoginDeportistaResponse(BaseModel):
     access_token: str
     deportista: DeportistaAuthPerfilDto
+    # Sesión larga de la app (30 días, rota en cada uso). La web puede ignorarlo.
+    refresh_token: Optional[str] = None
+
+
+class RefreshPortalRequest(BaseModel):
+    refresh_token: str = Field(..., min_length=20, max_length=200)
+
+
+class RefreshPortalResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+
+
+class TemaPortalResponse(BaseModel):
+    """Identidad visual del gimnasio del socio. Se pide con sesión: antes de entrar no se revela el gimnasio."""
+    gimnasio_nombre: str
+    logo_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    secondary_color: Optional[str] = None
+    accent_color: Optional[str] = None
 
 
 # =====================================================================
@@ -178,7 +207,19 @@ class PerfilDeportistaResponse(BaseModel):
     ultimo_peso_kg: Optional[Decimal] = None
     ultimo_grasa_pct: Optional[Decimal] = None
     ultimo_masa_muscular_kg: Optional[Decimal] = None
+    tiene_foto: bool = False
     version: int
+
+
+class SubirFotoPerfilRequest(BaseModel):
+    foto_base64: str = Field(..., min_length=20, max_length=9_000_000, description="Imagen en Base64 o Data URL")
+
+
+class FotoPerfilResponse(BaseModel):
+    tiene_foto: bool
+    data_url: Optional[str] = None
+    media_type: Optional[str] = None
+    bytes_size: int = 0
 
 
 class ActualizarPerfilDeportistaRequest(BaseModel):
@@ -350,3 +391,11 @@ class AsistenciasPortalResponse(BaseModel):
     dias_asistidos_mes: List[str]
     historial: List[AsistenciaPortalItem]
 
+
+
+class CredencialPortalResponse(BaseModel):
+    """QR firmado de entrada (E-44). `codigo` es lo que lee el lector; `svg` es el mismo código dibujado."""
+    codigo: str
+    svg: str
+    serie: int
+    vence: date

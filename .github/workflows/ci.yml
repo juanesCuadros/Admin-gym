@@ -1,0 +1,283 @@
+# CI de GymDesk: prueba cada cambio antes de que llegue a main.
+#
+# Corre en cada PR (contra cualquier rama) y en cada push a main, que es lo que dispara el despliegue.
+# No corre en cada push a una rama suelta para no gastar dos veces los minutos del PR. Solo prueba lo que cambió (filtro por carpeta), y al final el job
+# "CI completo" resume todo: ese es el único check que se marca como obligatorio en la protección de
+# main, así una parte que no cambió (y por eso no corrió) no deja el PR esperando para siempre.
+#
+# Las pruebas del backend corren contra PostgreSQL 16 real, igual que en desarrollo: SQLite no tiene
+# RLS ni las funciones de Postgres, y daría verde sin probar nada (AGENTS.md §3).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  cambios:
+    name: Qué cambió
+    runs-on: ubuntu-latest
+    outputs:
+      gw: ${{ steps.f.outputs.gw }}
+      sa: ${{ steps.f.outputs.sa }}
+      db: ${{ steps.f.outputs.db }}
+      web: ${{ steps.f.outputs.web }}
+      sa_web: ${{ steps.f.outputs.sa_web }}
+      sitio: ${{ steps.f.outputs.sitio }}
+      escritorio: ${{ steps.f.outputs.escritorio }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          # En main se compara contra el commit anterior; en un PR, contra la rama base.
+          filters: |
+            db:
+              - 'infra/db/**'
+              - 'infra/migrar.sh'
+            gw:
+              - 'producto/gym-jefe-api/**'
+              - 'infra/db/**'
+              - '.github/workflows/ci.yml'
+            sa:
+              - 'plataforma/super-admin-api/**'
+              - 'infra/db/**'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'producto/gym-jefe-web/**'
+              - '.github/workflows/ci.yml'
+            sa_web:
+              - 'plataforma/super-admin-vista/**'
+              - '.github/workflows/ci.yml'
+            sitio:
+              - 'plataforma/sitio-publico/**'
+              - '.github/workflows/ci.yml'
+            escritorio:
+              - 'producto/gym-desk-escritorio/**'
+              - '.github/workflows/ci.yml'
+
+  migraciones:
+    name: Migraciones (base nueva, dos pasadas)
+    needs: cambios
+    if: needs.cambios.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: gymos_ci }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: gymos_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Esquema base y arranque
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f infra/db/01_schema.sql
+          POSTGRES_USER=postgres POSTGRES_DB=gymos_ci GYMOS_SUPERADMIN_PASSWORD=ci GYMOS_PLATFORM_PASSWORD=ci sh infra/db/02_arranque.sh
+      - name: Migraciones, primera pasada (runner)
+        run: |
+          sh infra/migrar.sh --baseline 003
+          sh infra/migrar.sh
+      - name: Migraciones, segunda pasada (deben ser idempotentes)
+        run: |
+          for f in $(ls infra/db/migrations/*.sql | sort); do
+            echo "  repitiendo $(basename "$f")"
+            PGOPTIONS='-c client_min_messages=warning' psql -v ON_ERROR_STOP=1 -X -q -f "$f"
+          done
+      - name: Ninguna tabla nueva con gimnasio_id queda sin RLS
+        run: |
+          sin_rls=$(psql -At -c "
+            SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'platform' AND c.relkind = 'r'
+              AND EXISTS (SELECT 1 FROM information_schema.columns k
+                          WHERE k.table_schema = 'platform' AND k.table_name = c.relname AND k.column_name = 'gimnasio_id')
+              AND NOT (c.relrowsecurity AND c.relforcerowsecurity);")
+          if [ -n "$sin_rls" ]; then
+            echo "::error::Tablas de platform con gimnasio_id sin RLS forzado: $sin_rls"
+            exit 1
+          fi
+          echo "Todas las tablas con gimnasio_id tienen RLS forzado."
+
+  api-gimnasio:
+    name: Backend del gimnasio (pytest + Postgres)
+    needs: cambios
+    if: needs.cambios.outputs.gw == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: gymos_ci }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: gymos_ci
+      DATABASE_URL: postgresql+asyncpg://gymos_platform:ci_platform@localhost:5432/gymos_ci
+      TEST_ADMIN_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/gymos_ci
+      ENVIRONMENT: test
+      # Solo para pruebas. La llave biométrica (32 bytes en hex) se genera en cada corrida más abajo.
+      JWT_SECRET_KEY: ci-solo-pruebas-clave-jwt-de-al-menos-32-caracteres
+      # Cifrado de credenciales de Factus (32 bytes en hex). Sin ella, las pruebas de facturación fallan.
+      FACTUS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - name: Base de datos
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f infra/db/01_schema.sql
+          POSTGRES_USER=postgres POSTGRES_DB=gymos_ci GYMOS_SUPERADMIN_PASSWORD=ci_superadmin GYMOS_PLATFORM_PASSWORD=ci_platform sh infra/db/02_arranque.sh
+          sh infra/migrar.sh --baseline 003
+          sh infra/migrar.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: producto/gym-jefe-api/requirements*.txt
+      - name: Dependencias
+        working-directory: producto/gym-jefe-api
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: pytest
+        working-directory: producto/gym-jefe-api
+        run: |
+          export BIOMETRIC_ENCRYPTION_KEY=$(openssl rand -hex 32)
+          pytest -q -p no:cacheprovider -W ignore::DeprecationWarning
+
+  api-superadmin:
+    name: Backend del Super-Admin (pytest + Postgres)
+    needs: cambios
+    if: needs.cambios.outputs.sa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: gymos_ci }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: gymos_ci
+      TEST_POSTGRES_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/gymos_ci
+      ENVIRONMENT: test
+      JWT_SECRET_KEY: ci-solo-pruebas-clave-jwt-de-al-menos-32-caracteres
+      # Cifrado de credenciales de Factus (32 bytes en hex). Sin ella, las pruebas de facturación fallan.
+      FACTUS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - name: Base de datos
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f infra/db/01_schema.sql
+          POSTGRES_USER=postgres POSTGRES_DB=gymos_ci GYMOS_SUPERADMIN_PASSWORD=ci_superadmin GYMOS_PLATFORM_PASSWORD=ci_platform sh infra/db/02_arranque.sh
+          sh infra/migrar.sh --baseline 003
+          sh infra/migrar.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: plataforma/super-admin-api/requirements.txt
+      - name: Dependencias
+        working-directory: plataforma/super-admin-api
+        run: pip install -r requirements.txt
+      - name: pytest (unitarias, integración y Postgres)
+        working-directory: plataforma/super-admin-api
+        run: |
+          pytest -q -p no:cacheprovider -rs -W ignore::DeprecationWarning | tee salida.txt
+          # Las pruebas de tests/postgres se saltan solas si no hay base: eso daría verde sin probar nada.
+          if grep -q "SKIPPED.*TEST_POSTGRES_URL" salida.txt; then
+            echo "::error::Las pruebas de Postgres se saltaron: revisa TEST_POSTGRES_URL."
+            exit 1
+          fi
+
+  webs:
+    name: Web ${{ matrix.nombre }} (lint + build)
+    needs: cambios
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: gimnasio,    carpeta: producto/gym-jefe-web,        filtro: web }
+          - { nombre: super-admin, carpeta: plataforma/super-admin-vista, filtro: sa_web }
+          - { nombre: sitio,       carpeta: plataforma/sitio-publico,     filtro: sitio }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: ¿Cambió?
+        id: corre
+        run: echo "si=${{ needs.cambios.outputs[matrix.filtro] }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.corre.outputs.si == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.corre.outputs.si == 'true'
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ${{ matrix.carpeta }}/package-lock.json
+      - if: steps.corre.outputs.si == 'true'
+        working-directory: ${{ matrix.carpeta }}
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+  escritorio:
+    name: App de escritorio (vitest + cargo test, Windows)
+    needs: cambios
+    if: needs.cambios.outputs.escritorio == 'true'
+    # Usa la API de cifrado de Windows (DPAPI): solo compila en Windows. Los minutos de Windows cuentan
+    # doble en un repo privado, por eso solo corre cuando cambia la carpeta del escritorio.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: producto/gym-desk-escritorio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: producto/gym-desk-escritorio/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: producto/gym-desk-escritorio/src-tauri
+      - name: Interfaz (build + vitest)
+        run: |
+          npm ci
+          npm run build
+          npm test
+      - name: Núcleo en Rust (cargo test)
+        # El runner trae Strawberry Perl, que es el que necesita OpenSSL para compilar SQLCipher.
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  ci-ok:
+    name: CI completo
+    if: always()
+    needs: [cambios, migraciones, api-gimnasio, api-superadmin, webs, escritorio]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resultado
+        run: |
+          echo '${{ toJSON(needs) }}' > resultados.json
+          if grep -q '"result": "failure"\|"result": "cancelled"' resultados.json; then
+            echo "::error::Alguna parte del CI falló. Revisa los jobs en rojo."
+            exit 1
+          fi
+          echo "Todo lo que cambió pasó sus pruebas."

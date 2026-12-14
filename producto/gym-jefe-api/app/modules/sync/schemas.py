@@ -93,6 +93,12 @@ class EliminadoDto(BaseModel):
     id: UUID
 
 
+class LlaveCredencialDto(BaseModel):
+    """Llave pública Ed25519 (32 bytes en hexadecimal) para verificar los QR de entrada (E-44)."""
+    kid: int
+    publica: str
+
+
 class PullResponse(BaseModel):
     epoca: str
     # true: las marcas del servidor cambiaron; la estación borra su copia y descarga todo de nuevo.
@@ -103,6 +109,7 @@ class PullResponse(BaseModel):
     eliminados: List[EliminadoDto]
     suscripcion: Optional[SuscripcionEstacionDto] = None
     servidor_ahora: datetime
+    llaves_credencial: List[LlaveCredencialDto] = []
 
 
 # --- Envío desde la estación ---

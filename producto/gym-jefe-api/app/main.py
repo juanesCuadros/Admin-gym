@@ -25,7 +25,14 @@ async def lifespan(app: FastAPI):
     from app.modules.pantalla_tv.manager import PantallaTvConnectionManager
     ControlIngresoService.registrar_listener(PantallaTvConnectionManager.on_checkin_event)
 
+    # Reintento de facturas y notas crédito DIAN que nadie transmitió (docs/PLAN-LINEA-WEB-2026-12.md §3.2)
+    import asyncio
+    from app.modules.facturacion import trabajo as trabajo_dian
+    tarea_dian = asyncio.create_task(trabajo_dian.bucle()) if settings.FACTUS_REINTENTO_CADA > 0 else None
+
     yield
+    if tarea_dian is not None:
+        tarea_dian.cancel()
     # Shutdown: cerrar conexiones activas del pool
     await engine.dispose()
     print(" Pool de conexiones de base de datos cerrado correctamente.")
@@ -43,11 +50,11 @@ app = FastAPI(
     openapi_url=None if es_produccion else "/openapi.json"
 )
 
-# Configuración de CORS (admite orígenes explícitos y subdominios dinámicos *.localhost)
+# Configuración de CORS (admite orígenes explícitos, Expo Web y subdominios dinámicos *.localhost)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_origin_regex=r"https?://.*\.localhost(:\d+)?",
+    allow_origins=[*settings.CORS_ORIGINS, "http://localhost:8081", "http://127.0.0.1:8081"],
+    allow_origin_regex=r"https?://([a-z0-9-]+\.)?localhost(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -75,11 +75,36 @@ pub struct ResultadoCiclo {
     pub descarga: ResultadoDescarga,
 }
 
-/// Un ciclo completo: enviar y descargar.
+/// Un ciclo completo: enviar, descargar y subir el registro de errores.
 pub fn ciclo(base: &Mutex<Connection>, transporte: &dyn Transporte, reloj: &dyn Reloj) -> Result<ResultadoCiclo, ErrorTransporte> {
     let envio = enviar_pendientes(base, transporte, reloj)?;
+    super::facturas::transmitir_pendientes(base, transporte);
     let descarga = descarga::descargar(base, transporte, reloj)?;
+    subir_errores(base, transporte);
+    super::llaves::bajar_qr_pendientes(base, transporte);
+    super::alertas::actualizar(base, transporte, reloj);
     Ok(ResultadoCiclo { envio, descarga })
+}
+
+/// Sube al servidor los errores anotados en esta estación (sin datos personales). Si falla, se reintenta en el
+/// siguiente ciclo; nunca detiene la sincronización.
+pub fn subir_errores(base: &Mutex<Connection>, transporte: &dyn Transporte) {
+    let (errores, leido) = crate::registro::pendientes();
+    if errores.is_empty() {
+        return;
+    }
+    let cred = {
+        let conn = base.lock().unwrap_or_else(|e| e.into_inner());
+        match credenciales(&conn) {
+            Ok(Some(c)) => c,
+            _ => return,
+        }
+    };
+    let cuerpo = json!({ "version_app": env!("CARGO_PKG_VERSION"), "errores": errores });
+    let pedido = Peticion { metodo: Metodo::Post, ruta: "/sync/errores", token: Some(&cred.token), consulta: vec![], cuerpo: Some(&cuerpo) };
+    if transporte.enviar(&cred.api_base, pedido).is_ok() {
+        crate::registro::confirmar_subidos(leido);
+    }
 }
 
 /// Cada cuánto se sincroniza cuando todo va bien.

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ToastProvider } from '@web/contexts/ToastContext';
+import { FranjaActualizacion } from './components/FranjaActualizacion';
 import { FranjaSuscripcion } from './components/FranjaSuscripcion';
 import { SesionProvider, useSesion } from './contexts/SesionContext';
 import { ActivacionPage } from './pages/ActivacionPage';
@@ -35,6 +36,7 @@ const Pantalla: React.FC = () => {
   return (
     <>
       <FranjaSuscripcion suscripcion={estacion.suscripcion} />
+      {sesion.estado === 'activa' && <FranjaActualizacion />}
       {pantalla}
     </>
   );

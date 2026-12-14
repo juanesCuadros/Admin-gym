@@ -13,6 +13,7 @@ import {
   Settings,
   ScrollText,
   Wallet,
+  Bell,
 } from 'lucide-react';
 
 /**
@@ -28,6 +29,8 @@ export interface SubmoduloNav {
   ruta: string;
   /** Submódulo exclusivo del Jefe (p. ej. Mi suscripción). */
   soloJefe?: boolean;
+  /** Permiso propio, distinto al del módulo (p. ej. Facturas exige `facturacion`). */
+  permiso?: string;
 }
 
 export interface ModuloNav {
@@ -53,6 +56,7 @@ export const NAVEGACION: GrupoNav[] = [
     etiqueta: 'Operación',
     modulos: [
       { id: 'inicio', etiqueta: 'Inicio', ruta: '/inicio', icono: LayoutDashboard, submodulo: null },
+      { id: 'alertas', etiqueta: 'Alertas', ruta: '/alertas', icono: Bell, submodulo: null },
       {
         id: 'control_ingreso',
         etiqueta: 'Control de ingreso',
@@ -75,6 +79,7 @@ export const NAVEGACION: GrupoNav[] = [
           { id: 'caja.turno_actual', etiqueta: 'Caja actual', ruta: '/caja' },
           { id: 'caja.punto_de_venta', etiqueta: 'Punto de venta', ruta: '/caja/punto-de-venta' },
           { id: 'caja.historial', etiqueta: 'Historial de caja', ruta: '/caja/historial' },
+          { id: 'caja.facturas', etiqueta: 'Facturas electrónicas', ruta: '/caja/facturas', permiso: 'facturacion' },
         ],
       },
       {
@@ -163,6 +168,7 @@ export const NAVEGACION: GrupoNav[] = [
         submodulos: [
           { id: 'configuracion.general', etiqueta: 'General', ruta: '/configuracion' },
           { id: 'configuracion.landing', etiqueta: 'Landing', ruta: '/configuracion/landing' },
+          { id: 'configuracion.facturacion', etiqueta: 'Facturación electrónica', ruta: '/configuracion/facturacion' },
           { id: 'configuracion.suscripcion', etiqueta: 'Mi suscripción', ruta: '/configuracion/suscripcion', soloJefe: true },
           { id: 'configuracion.carga_inicial', etiqueta: 'Carga inicial', ruta: '/configuracion/carga-inicial', soloJefe: true },
           { id: 'configuracion.estaciones', etiqueta: 'Estaciones', ruta: '/configuracion/estaciones', soloJefe: true },

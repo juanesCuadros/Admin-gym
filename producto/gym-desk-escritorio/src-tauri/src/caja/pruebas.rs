@@ -66,7 +66,7 @@ fn pase(tipo: &str, precio: Option<i64>) -> NuevoItem {
 }
 
 fn en(metodo: &str, items: Vec<NuevoItem>) -> NuevaVenta {
-    NuevaVenta { deportista_id: None, items, metodo: Some(metodo.into()), pagos: None, valor_recibido: None, nota: None }
+    NuevaVenta { deportista_id: None, items, metodo: Some(metodo.into()), pagos: None, valor_recibido: None, nota: None, factura: None }
 }
 
 fn cola(conn: &Connection) -> Vec<(String, String, String)> {

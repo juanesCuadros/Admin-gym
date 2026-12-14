@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 
+use crate::acceso::credencial;
 use crate::acceso::registro::{self, ClienteEvaluado, Objetivo, ResultadoIngreso, ResumenIngresos};
 use crate::caja;
 use crate::error::{ErrorApp, Resultado};
@@ -87,6 +88,13 @@ impl EstadoApp {
                     let _ = gestor.revalidar(&conn, reloj.ahora());
                 }
                 let sin_conexion = matches!(&resultado, Err(e) if e.es_sin_conexion());
+                // Estar sin red es normal; cualquier otro fallo del ciclo queda en el registro.
+                if let Err(e) = &resultado {
+                    if !sin_conexion {
+                        let app = e.a_error_app();
+                        crate::registro::error("sincronizacion", &app.codigo, &app.mensaje);
+                    }
+                }
                 sync.en_linea.store(!sin_conexion, Ordering::SeqCst);
                 let exito = resultado.is_ok();
                 *sync.ultimo_error.lock().unwrap_or_else(|e| e.into_inner()) = resultado.err().map(|e| e.a_error_app());
@@ -314,6 +322,12 @@ pub fn registrar_ingreso(app: tauri::AppHandle, estado: State<'_, EstadoApp>, de
     let resultado = estado.con_base(|conn, sesion, ahora| {
         let usuario = sesion.exigir_activa(conn, ahora)?;
         exigir_operable(conn, ahora)?;
+        // El lector escribe como un teclado: si lo que llegó es un QR de GymDesk, se verifica como QR (E-44).
+        if deportista_id.is_none() {
+            if let Some(codigo) = documento.as_deref().filter(|d| credencial::parece_qr(d)) {
+                return registro::registrar_ingreso_qr(conn, ahora, &usuario, codigo);
+            }
+        }
         let objetivo = match (deportista_id.as_deref(), documento.as_deref()) {
             (Some(id), _) => Objetivo::Id(id),
             (None, Some(doc)) if !doc.trim().is_empty() => Objetivo::Documento(doc),
@@ -505,7 +519,7 @@ fn abrir_puerta_si_corresponde(estado: &EstadoApp, resultado: &ResultadoIngreso)
         if cfg.tipo != "ninguna" {
             std::thread::spawn(move || {
                 if let Err(e) = crate::puerta::abrir(&cfg) {
-                    eprintln!("[puerta] {}", e.mensaje);
+                    crate::registro::error("puerta", &e.codigo, &e.mensaje);
                 }
             });
         }
@@ -762,4 +776,95 @@ pub fn caja_cierre_diario(estado: State<'_, EstadoApp>, fecha: Option<String>) -
         };
         caja::cierre_diario(conn, dia)
     })
+}
+
+/// Cuadre mensual (E-35): el reporte del gimnasio con red y, siempre, lo de esta estación. Sin mes, el actual.
+#[tauri::command]
+pub async fn caja_cuadre_mensual(estado: State<'_, EstadoApp>, mes: Option<String>) -> Resultado<caja::cuadre::CuadreMensual> {
+    let (base, sesion, transporte, reloj) = (estado.base()?.clone(), estado.sesion.clone(), estado.transporte.clone(), estado.reloj.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        caja::cuadre::cuadre_mensual(&base, &sesion, transporte.as_ref(), reloj.as_ref(), mes.as_deref())
+    })
+    .await
+    .map_err(|_| error_interno())?
+}
+
+/// Estado de la factura de un cobro (para el recibo). Si el cobro pidió factura y hay red, primero sube lo pendiente y
+/// pide transmitirla, para que el recibo salga con el número y el QR; sin red queda "en trámite".
+#[tauri::command]
+pub async fn factura_de_cobro(estado: State<'_, EstadoApp>, cobro_id: String, resolver: bool) -> Resultado<caja::factura::EstadoFactura> {
+    let (base, sesion, transporte, reloj) = (estado.base()?.clone(), estado.sesion.clone(), estado.transporte.clone(), estado.reloj.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let conn = base.lock().map_err(|_| error_interno())?;
+            sesion.lock().map_err(|_| error_interno())?.exigir_activa(&conn, reloj.ahora())?;
+        }
+        if resolver {
+            // Sin red o con error, no importa: el recibo dice "en trámite" y la sincronización sigue sola.
+            let _ = crate::sync::motor::enviar_pendientes(&base, transporte.as_ref(), reloj.as_ref());
+            crate::sync::facturas::transmitir_pendientes(&base, transporte.as_ref());
+        }
+        let conn = base.lock().map_err(|_| error_interno())?;
+        caja::factura::estado_de_cobro(&conn, &cobro_id)
+    })
+    .await
+    .map_err(|_| error_interno())?
+}
+
+/// Alertas internas que la persona con sesión puede ver, según su permiso. Salen de lo último que se descargó:
+/// funciona sin red (con la hora en que las calculó el servidor).
+#[tauri::command]
+pub fn alertas_listar(estado: State<'_, EstadoApp>) -> Resultado<crate::sync::alertas::AlertasVisibles> {
+    estado.con_base(|conn, sesion, ahora| {
+        let usuario = sesion.exigir_activa(conn, ahora)?;
+        crate::sync::alertas::visibles(conn, &usuario)
+    })
+}
+
+/// Marca una alerta como atendida. Exige conexión: sale a la red.
+#[tauri::command]
+pub async fn alertas_atender(estado: State<'_, EstadoApp>, clave: String, nota: Option<String>) -> Resultado<()> {
+    let (base, sesion, transporte, reloj) = (estado.base()?.clone(), estado.sesion.clone(), estado.transporte.clone(), estado.reloj.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::sync::alertas::atender(&base, &sesion, transporte.as_ref(), reloj.as_ref(), &clave, nota.as_deref())
+    })
+    .await
+    .map_err(|_| error_interno())?
+}
+
+/// Un error de la interfaz (React) al registro de la estación. Nunca falla: si no se puede anotar, se ignora.
+#[tauri::command]
+pub fn registrar_error_interfaz(codigo: String, mensaje: String) {
+    let codigo: String = codigo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(60).collect();
+    crate::registro::error("interfaz", if codigo.is_empty() { "ERROR_INTERFAZ" } else { &codigo }, &mensaje);
+}
+
+#[derive(Serialize)]
+pub struct Diagnostico {
+    pub version_app: &'static str,
+    pub estacion: Option<String>,
+    pub cola: Option<outbox::ConteosCola>,
+    /// Últimas líneas del registro de errores (sin datos personales).
+    pub registro: Vec<String>,
+    pub carpeta_registro: Option<String>,
+}
+
+/// Para "Copiar diagnóstico": lo que soporte necesita para entender un problema, sin datos personales.
+#[tauri::command]
+pub fn diagnostico(estado: State<'_, EstadoApp>) -> Diagnostico {
+    let (estacion, cola) = match estado.base() {
+        Ok(base) => {
+            let conn = base.lock().unwrap_or_else(|e| e.into_inner());
+            let nombre = conn.query_row("SELECT estacion_nombre FROM estacion WHERE id = 1", [], |f| f.get(0)).ok().flatten();
+            (nombre, outbox::conteos(&conn).ok())
+        }
+        Err(_) => (None, None),
+    };
+    Diagnostico {
+        version_app: env!("CARGO_PKG_VERSION"),
+        estacion,
+        cola,
+        registro: crate::registro::ultimas_lineas(200),
+        carpeta_registro: crate::registro::carpeta().map(|c| c.display().to_string()),
+    }
 }

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, CreditCard, Smartphone, StickyNote, Wallet } from 'lucide-react';
 import { formatCOP } from '@web/utils/formato';
+import type { LlavePago } from '../types/caja.types';
+import { etiquetaLlave } from './llaves';
 
 /** Lo que se manda al núcleo: un medio, o el reparto entre varios; el efectivo recibido y la nota. */
 export interface PagoElegido {
@@ -75,8 +77,10 @@ export function usePago(metodos: string[], total: number, abierto: boolean) {
 export type EstadoPago = ReturnType<typeof usePago>;
 
 /** Todos los medios del gimnasio con su valor, el resumen (pagado, cambio o lo que falta) y la nota. */
-export const PanelPago: React.FC<{ metodos: string[]; total: number; pago: EstadoPago; disabled?: boolean; detalle?: React.ReactNode }> = ({
-  metodos, total, pago, disabled, detalle,
+export const PanelPago: React.FC<{
+  metodos: string[]; total: number; pago: EstadoPago; disabled?: boolean; detalle?: React.ReactNode; llaves?: LlavePago[];
+}> = ({
+  metodos, total, pago, disabled, detalle, llaves = [],
 }) => {
   const [conNota, setConNota] = useState(false);
   return (
@@ -107,6 +111,20 @@ export const PanelPago: React.FC<{ metodos: string[]; total: number; pago: Estad
           );
         })}
       </div>
+
+      {/* La llave del medio que se está usando: grande, para dictarla o mostrar el QR. */}
+      {metodos.filter((m) => entero(pago.montos[m] ?? '') > 0).flatMap((m) =>
+        llaves.filter((l) => (l.metodo ?? '').trim().toLowerCase() === m.trim().toLowerCase()).map((l) => (
+          <div key={`${m}-${l.id}`} className="gd-pago-llave">
+            {l.qr && <img src={l.qr} alt={`QR de ${etiquetaLlave(l.tipo)}`} />}
+            <div>
+              <span>{etiquetaLlave(l.tipo)}</span>
+              <strong>{l.valor}</strong>
+              {l.titular && <small>{l.titular}</small>}
+            </div>
+          </div>
+        )),
+      )}
 
       <div className="gd-pago-resumen">
         <div><span>Recibido</span><strong>{formatCOP(pago.pagado)}</strong></div>

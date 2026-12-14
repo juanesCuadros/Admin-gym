@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,11 +24,25 @@ TOLERANCIA_RELOJ = timedelta(minutes=5)
 
 class _PayloadIngreso(BaseModel):
     deportista_id: UUID
-    metodo: Literal["manual", "huella"]
+    metodo: Literal["manual", "huella", "qr"]
     resultado: Literal["abrio", "alerta_mora", "negado"]
     # Lo que la estación calculó, para poder explicarle al Jefe una diferencia.
     estado: str = Field(..., min_length=1, max_length=20)
     con_pase_dia: bool = False
+    # Ingreso con QR firmado (E-44): serie y vencimiento que traía el QR leído.
+    credencial_serie: Optional[int] = Field(None, ge=1)
+    credencial_vence: Optional[date] = None
+    # El QR era más nuevo que los datos de la estación (el socio pagó en línea mientras ella no tenía red)
+    # y la estación lo dejó entrar con el vencimiento firmado. Queda por revisar (decisión del 29-nov).
+    credencial_mas_nueva: bool = False
+
+    @model_validator(mode="after")
+    def _credencial_con_qr(self):
+        if self.metodo == "qr" and (self.credencial_serie is None or self.credencial_vence is None):
+            raise ValueError("Un ingreso con QR trae la serie y el vencimiento del QR.")
+        if self.metodo != "qr" and (self.credencial_serie is not None or self.credencial_mas_nueva):
+            raise ValueError("Solo un ingreso con QR trae datos del QR.")
+        return self
 
 
 class _PayloadCortesia(BaseModel):
@@ -188,6 +202,19 @@ async def _revision_de_acceso(ctx: Contexto, datos: _PayloadIngreso, dep: dict, 
     )
 
 
+def _revision_de_credencial(ctx: Contexto, datos: _PayloadIngreso, dep: dict) -> Optional[Revision]:
+    """Entró con un QR más nuevo que lo que sabía la estación: se le creyó a la firma, y el Jefe lo revisa."""
+    if not datos.credencial_mas_nueva or datos.resultado == "negado":
+        return None
+    return Revision(
+        entidad="checkins", entidad_id=None, motivo_codigo="CREDENCIAL_MAS_NUEVA",
+        motivo=(f"La estación {ctx.estacion.nombre} dejó entrar a {dep['nombre']} con un QR más nuevo que sus datos "
+                f"(vence el {datos.credencial_vence.isoformat()}): el pago aún no había llegado a la estación."),
+        detalle={"deportista_id": str(dep["id"]), "deportista": dep["nombre"], "credencial_serie": datos.credencial_serie,
+                 "credencial_vence": datos.credencial_vence.isoformat(), "estado_en_la_estacion": datos.estado},
+    )
+
+
 def _exigir_staff(ctx: Contexto) -> None:
     if ctx.staff is None:
         raise OperacionInvalida("STAFF_REQUERIDO", "El ingreso no dice quién lo registró.")
@@ -229,7 +256,8 @@ async def ingreso(ctx: Contexto) -> Efecto:
     checkin_id = res.scalar_one()
 
     revision = _unir(
-        [await _revision_de_staff(ctx), await _revision_de_acceso(ctx, datos, dict(dep), momento), revision_reloj],
+        [_revision_de_credencial(ctx, datos, dict(dep)), await _revision_de_staff(ctx),
+         await _revision_de_acceso(ctx, datos, dict(dep), momento), revision_reloj],
         str(checkin_id),
     )
     return Efecto(respuesta={"checkin_id": checkin_id, "ts_utc": momento.isoformat()}, revision=revision)

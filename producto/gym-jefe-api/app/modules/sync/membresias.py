@@ -16,7 +16,7 @@ Reglas (ALCANCE_APP_ESCRITORIO.md E-36 y §5.1, decisiones del 22-nov-2026):
 """
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -26,6 +26,7 @@ from app.core.audit import AuditService
 from app.core.timezone import LOCAL_TZ
 from app.modules.caja.reglas import calcular_vencimiento_renovacion_c2
 from app.modules.caja.service import CajaService
+from app.modules.credenciales.service import CredencialService
 from app.modules.sync.caja import (
     MAX_MONTO,
     _exigir_staff,
@@ -35,11 +36,11 @@ from app.modules.sync.caja import (
     _pct,
     _permiso_caja,
     _regla_descuento_actual,
-    _revision_turno_cerrado,
-    _turno_de_la_estacion,
+    _turno_para_movimiento,
     _unir,
 )
 from app.modules.sync.push import Contexto, Efecto, OperacionInvalida, Revision
+from app.modules.sync.linea_web import factura_de_operacion
 
 MAX_DIAS = 3650
 
@@ -57,6 +58,8 @@ class _PayloadCobro(BaseModel):
     pagos: List[_Medio] = Field(default_factory=list, max_length=5)
     valor_recibido: Optional[int] = Field(None, ge=0, le=MAX_MONTO)
     nota: Optional[str] = Field(None, max_length=300)
+    # Solo cuando el cliente pide factura electrónica (se valida aparte, nunca rechaza el cobro).
+    factura: Optional[Dict[str, Any]] = None
 
 
 class _PayloadRenovar(_PayloadCobro):
@@ -142,6 +145,8 @@ async def _insertar_pago(ctx: Contexto, datos: _PayloadCobro, turno_id: UUID, me
                     VALUES (:g, :p, :metodo, :tipo, :monto)"""),
             {"g": gym_id, "p": ctx.op.id, "metodo": m.metodo.strip(), "tipo": m.tipo_medio, "monto": Decimal(m.monto)},
         )
+    # QR de entrada (E-44): si el cobro cambió el vencimiento, el QR anterior queda reemplazado.
+    await CredencialService.actualizar_por_membresias(ctx.session, gym_id, [membresia_id])
 
 
 # ---------------------------------------------------------------------------
@@ -152,7 +157,7 @@ async def renovar(ctx: Contexto) -> Efecto:
     staff = _exigir_staff(ctx, "La renovación")
     _validar_cobro(datos)
     gym_id = ctx.estacion.gimnasio_id
-    turno = await _turno_de_la_estacion(ctx, datos.turno_id)
+    turno, revision_turno = await _turno_para_movimiento(ctx, datos.turno_id, "una renovación")
     momento, revision_reloj = _hora(ctx, "pagos_membresia")
     dia = momento.astimezone(LOCAL_TZ).date()
 
@@ -175,7 +180,7 @@ async def renovar(ctx: Contexto) -> Efecto:
     if memb["deportista_id"] != datos.deportista_id:
         raise OperacionInvalida("PAYLOAD_INVALIDO", "La membresía renovada no es del cliente que dice la operación.")
 
-    revisiones: List[Optional[Revision]] = [_revision_turno_cerrado(ctx, turno, "una renovación")]
+    revisiones: List[Optional[Revision]] = [revision_turno]
     dep = {"id": memb["deportista_id"], "nombre": memb["dep_nombre"], "activo": memb["dep_activo"], "deleted_at": memb["dep_deleted_at"]}
     revisiones.append(_revision_deportista(ctx, dep, "le renovó la membresía"))
 
@@ -227,10 +232,14 @@ async def renovar(ctx: Contexto) -> Efecto:
     )
     revisiones.append(await _permiso_caja(ctx, "crear", "una renovación"))
     revisiones.append(revision_reloj)
+    extra_factura, revision_factura = await factura_de_operacion(
+        ctx, staff, datos.factura, "pagos_membresia", pago_membresia_id=ctx.op.id
+    )
+    revisiones.append(revision_factura)
     revision = _unir(revisiones, "pagos_membresia", str(ctx.op.id))
     return Efecto(
         respuesta={"pago_id": str(ctx.op.id), "membresia_id": str(memb["id"]), "turno_id": str(turno["id"]),
-                   "fecha_vencimiento": nueva.isoformat()},
+                   "fecha_vencimiento": nueva.isoformat(), **extra_factura},
         revision=revision,
     )
 
@@ -243,7 +252,7 @@ async def vender(ctx: Contexto) -> Efecto:
     staff = _exigir_staff(ctx, "La venta del plan")
     _validar_cobro(datos)
     gym_id = ctx.estacion.gimnasio_id
-    turno = await _turno_de_la_estacion(ctx, datos.turno_id)
+    turno, revision_turno = await _turno_para_movimiento(ctx, datos.turno_id, "una venta de plan")
     momento, revision_reloj = _hora(ctx, "pagos_membresia")
     dia = momento.astimezone(LOCAL_TZ).date()
 
@@ -267,7 +276,7 @@ async def vender(ctx: Contexto) -> Efecto:
     if res.first():
         raise OperacionInvalida("MEMBRESIA_YA_EXISTE", "El id de la membresía vendida ya está en uso.")
 
-    revisiones: List[Optional[Revision]] = [_revision_turno_cerrado(ctx, turno, "una venta de plan")]
+    revisiones: List[Optional[Revision]] = [revision_turno]
     revisiones.append(_revision_deportista(ctx, dict(dep), "le vendió un plan"))
     if not plan["activo"]:
         revisiones.append(Revision(
@@ -323,9 +332,13 @@ async def vender(ctx: Contexto) -> Efecto:
     )
     revisiones.append(await _permiso_caja(ctx, "crear", "una venta de plan"))
     revisiones.append(revision_reloj)
+    extra_factura, revision_factura = await factura_de_operacion(
+        ctx, staff, datos.factura, "pagos_membresia", pago_membresia_id=ctx.op.id
+    )
+    revisiones.append(revision_factura)
     revision = _unir(revisiones, "pagos_membresia", str(ctx.op.id))
     return Efecto(
         respuesta={"pago_id": str(ctx.op.id), "membresia_id": str(datos.membresia_id), "turno_id": str(turno["id"]),
-                   "fecha_inicio": inicio.isoformat(), "fecha_vencimiento": vence.isoformat()},
+                   "fecha_inicio": inicio.isoformat(), "fecha_vencimiento": vence.isoformat(), **extra_factura},
         revision=revision,
     )

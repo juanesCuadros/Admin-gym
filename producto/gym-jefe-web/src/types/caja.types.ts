@@ -1,4 +1,5 @@
 import type { Monto } from './comun.types';
+import type { FacturaResumen, SolicitudFactura } from './facturacion.types';
 
 export interface AbrirTurnoRequest {
   base_inicial: number;
@@ -75,6 +76,7 @@ export interface VentaItemRequest {
   precio_cobrado?: number;
   /** Contrato 1.2: obligatorio si `precio_cobrado` es menor al precio de lista. */
   motivo_descuento?: string;
+  factura?: SolicitudFactura;
 }
 
 /** Una parte de un pago mixto. */
@@ -91,6 +93,8 @@ export interface RegistrarVentaRequest {
   pagos?: MedioPago[];
   valor_recibido?: number;
   items: VentaItemRequest[];
+  /** Solo si el cliente pide factura electrónica. */
+  factura?: SolicitudFactura;
 }
 
 export interface VentaItemResponseDto {
@@ -123,6 +127,7 @@ export interface VentaResponseDto {
   created_at: string;
   idempotency_key?: string;
   idempotente_reintento?: boolean;
+  factura?: FacturaResumen | null;
 }
 
 export interface RegistrarPagoMembresiaRequest {
@@ -171,6 +176,7 @@ export interface PagoMembresiaResponseDto {
   anulado: boolean;
   motivo_anulacion?: string | null;
   created_at: string;
+  factura?: FacturaResumen | null;
 }
 
 export interface RegistrarEgresoRequest {

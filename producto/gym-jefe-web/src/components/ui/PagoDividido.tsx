@@ -18,6 +18,16 @@ export function tipoMedioDe(metodo: string): 'efectivo' | 'otro' {
   return metodo.trim().toLowerCase() === 'efectivo' ? 'efectivo' : 'otro';
 }
 
+/**
+ * Sin métodos configurados, el método es texto libre y el tipo de medio se elige aparte: deben decir lo mismo.
+ * Al pasar a "Otro medio" se borra un "efectivo" que ya no aplica (quien cobra escribe nequi, tarjeta…);
+ * al pasar a "Efectivo" el método vuelve a "efectivo".
+ */
+export function metodoAlElegirTipo(metodoActual: string, tipo: 'efectivo' | 'otro'): string {
+  if (tipo === 'efectivo') return 'efectivo';
+  return tipoMedioDe(metodoActual) === 'efectivo' ? '' : metodoActual;
+}
+
 function valorDe(fila: FilaMedio): number {
   const n = Number(fila.valor);
   return Number.isFinite(n) ? Math.round(n) : 0;

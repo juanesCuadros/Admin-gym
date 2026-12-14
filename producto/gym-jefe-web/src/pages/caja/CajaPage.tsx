@@ -16,6 +16,7 @@ import { Modal, ConfirmDialog } from '../../components/ui/Modal';
 import { Table } from '../../components/ui/Table';
 import { formatCOP, formatFechaHora, formatHora } from '../../utils/formato';
 import type { DetallesTurnoAjeno, MovimientoCajaItemDto, TurnoResumenDto } from '../../types/caja.types';
+import { FacturarCobroDrawer, type CobroAFacturar } from '../../components/caja/FacturarCobroDrawer';
 
 function entero(valor: string): number | null {
   if (valor.trim() === '') return null;
@@ -51,6 +52,8 @@ export const CajaPage: React.FC = () => {
   const location = useLocation();
   const { turno, turnoAbierto, turnoPropio, cargando, error, refrescar } = useCajaTurno();
   const puedeOperar = hasPermission('caja', 'crear');
+  const puedeFacturar = hasPermission('facturacion', 'crear');
+  const [aFacturar, setAFacturar] = useState<CobroAFacturar | null>(null);
   // Recepcionista sin turno: llega aquí redirigida y debe abrir caja antes de continuar (§C1, contrato 2.8).
   const llegoRedirigida = !!(location.state as { abrirTurno?: boolean } | null)?.abrirTurno;
 
@@ -405,6 +408,30 @@ export const CajaPage: React.FC = () => {
                     ),
                   },
                   { header: 'Método', accessor: (m) => m.metodo ?? '—' },
+                  ...(puedeFacturar
+                    ? [
+                        {
+                          header: 'Factura',
+                          render: (m: MovimientoCajaItemDto) =>
+                            (m.tipo_movimiento === 'venta' || m.tipo_movimiento === 'pago_membresia') && !m.anulado ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setAFacturar({
+                                    ventaId: m.tipo_movimiento === 'venta' ? m.id : undefined,
+                                    pagoMembresiaId: m.tipo_movimiento === 'pago_membresia' ? m.id : undefined,
+                                    concepto: m.concepto,
+                                    monto: Number(m.monto),
+                                  })
+                                }
+                              >
+                                Facturar
+                              </Button>
+                            ) : null,
+                        },
+                      ]
+                    : []),
                   {
                     header: 'Monto',
                     align: 'right',
@@ -426,6 +453,7 @@ export const CajaPage: React.FC = () => {
               />
             )}
           </Card>
+          <FacturarCobroDrawer cobro={aFacturar} onCerrar={() => setAFacturar(null)} />
         </>
       ) : (
         !error &&

@@ -596,10 +596,23 @@ class ReportesService:
               AND d.deleted_at IS NULL 
               AND d.activo = true 
               AND m.cancelada = false
-              AND m.fecha_vencimiento >= :hoy
+              AND (
+                m.fecha_vencimiento >= :hoy
+                -- En gracia también tiene derecho a entrar: cuenta si no renovó.
+                OR (
+                  m.fecha_vencimiento >= :inicio_gracia
+                  AND NOT EXISTS (
+                    SELECT 1 FROM platform.membresias n
+                    WHERE n.deportista_id = m.deportista_id AND n.cancelada = false
+                      AND n.fecha_vencimiento > m.fecha_vencimiento
+                  )
+                )
+              )
             ORDER BY d.nombre ASC
         """)
-        res_deps = await session.execute(q_deps, {"gym_id": gym_id, "hoy": hoy})
+        res_deps = await session.execute(
+            q_deps, {"gym_id": gym_id, "hoy": hoy, "inicio_gracia": hoy - timedelta(days=gracia)}
+        )
         raw_items = [dict(r) for r in res_deps.mappings().all()]
 
         # 3. Evaluar estado canónico de membresía con MembresiaDomainService
@@ -617,7 +630,7 @@ class ReportesService:
         for it in enriquecidos:
             estado_calc = it.get("estado_calculado", "sin_membresia")
             # Solo consideramos deportistas con derecho activo a entrenar
-            if estado_calc not in ("activo", "por_vencer", "mora"):
+            if estado_calc not in ("activo", "por_vencer", "en_gracia"):
                 continue
 
             ult_checkin = it.get("ultimo_checkin_utc")

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { PanelAlertasInicio } from '../alertas/Alertas';
 import { Header } from './Header';
 import { FranjaSuscripcion } from './FranjaSuscripcion';
 import { CajaTurnoProvider } from '../../contexts/CajaTurnoContext';
@@ -44,6 +45,7 @@ const Contenido: React.FC = () => {
         <FranjaSuscripcion />
         <main className="page-container">
           <Outlet />
+          <PanelAlertasInicio />
         </main>
       </div>
     </div>

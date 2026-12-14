@@ -45,8 +45,45 @@ export interface ResumenTurno {
   totales: TotalesCaja;
 }
 
+/** Llave de pago del gimnasio (la define la web). `qr` es la imagen lista para mostrar, o null si aún no se baja. */
+export interface LlavePago {
+  id: string;
+  tipo: 'nequi' | 'daviplata' | 'breb' | 'llave' | string;
+  valor: string;
+  titular: string | null;
+  metodo: string | null;
+  qr: string | null;
+}
+
+/** Datos del comprador de una factura electrónica (los pide el cliente en el mostrador). */
+export interface ClienteFactura {
+  tipo_documento: 'CC' | 'CE' | 'TI' | 'PAS' | 'PPT' | 'RC' | 'NIT';
+  documento: string;
+  /** Solo con NIT. */
+  dv?: string;
+  nombre: string;
+  correo?: string;
+  telefono?: string;
+  direccion?: string;
+}
+
+/** Estado de la factura de un cobro: `ninguna` si no se pidió; `solicitada` = en trámite; `no_emitida` = la revisa el Jefe. */
+export interface EstadoFactura {
+  estado: 'ninguna' | 'solicitada' | 'no_emitida' | 'pendiente' | 'en_transmision' | 'aceptada' | 'rechazada' | 'cancelada';
+  numero: string | null;
+  cufe: string | null;
+  /** Texto de la DIAN con el que se dibuja el QR. */
+  qr_url: string | null;
+  public_url: string | null;
+  motivo: string | null;
+  comprador: string | null;
+}
+
 export interface DatosMostrador {
   metodos_pago: string[];
+  llaves_pago: LlavePago[];
+  /** El gimnasio puede facturar: se ofrece "Factura electrónica" al cobrar. */
+  facturacion_activa: boolean;
   precio_pase_dia: number | null;
   precio_pase_clase: number | null;
   permitir_descuentos: boolean;
@@ -88,6 +125,8 @@ export interface NuevaVenta {
   valor_recibido?: number;
   /** Anotación de quien cobra (opcional, hasta 300 letras). */
   nota?: string;
+  /** Solo si el cliente pide factura electrónica. */
+  factura?: ClienteFactura;
 }
 
 export interface ItemVendido {
@@ -168,6 +207,8 @@ export interface NuevoCobroMembresia {
   valor_recibido?: number;
   /** Anotación de quien cobra (opcional, hasta 300 letras). */
   nota?: string;
+  /** Solo si el cliente pide factura electrónica. */
+  factura?: ClienteFactura;
 }
 
 export interface CobroMembresiaRegistrado {
@@ -210,4 +251,25 @@ export interface CierreDiario {
   diferencia: number;
   turnos_abiertos: number;
   sin_subir: number;
+}
+
+/** Ingresos menos gastos del gimnasio en el periodo, tal como lo da el servidor (mismo reporte de la web). */
+export interface ResultadoServidor {
+  desde: string;
+  hasta: string;
+  ingresos: number | string;
+  gastos: number | string;
+  resultado: number | string;
+  gastos_por_categoria: Record<string, number | string>;
+}
+
+/** Cuadre mensual (E-35): el del gimnasio con red y, siempre, lo de esta estación. */
+export interface CuadreMensual {
+  /** AAAA-MM */
+  mes: string;
+  desde: string;
+  hasta: string;
+  servidor: ResultadoServidor | null;
+  aviso: string | null;
+  estacion: { turnos: number; totales: TotalesCaja; sin_subir: number };
 }

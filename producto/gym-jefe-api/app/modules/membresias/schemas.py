@@ -7,9 +7,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.modules.caja.schemas import MedioPagoDto
+from app.modules.caja.schemas import MedioPagoDto, validar_metodo_coherente
+from app.modules.facturacion.schemas import SolicitudFacturaDto
 
 from app.modules.caja.schemas import PagoMembresiaResponseDto
 
@@ -85,6 +86,12 @@ class PagoVentaDto(BaseModel):
     precio_cobrado: Optional[Decimal] = Field(None, ge=0, description="Precio cobrado si tiene descuento")
     motivo_descuento: Optional[str] = Field(None, max_length=255, description="Obligatorio si hay descuento")
     valor_recibido: Optional[Decimal] = Field(None, ge=0, description="Valor recibido en efectivo, para el cambio")
+    factura: Optional[SolicitudFacturaDto] = Field(None, description="Solo si el cliente pide factura electrónica")
+
+    @model_validator(mode="after")
+    def _metodo_coherente(self):
+        validar_metodo_coherente(self.metodo, self.tipo_medio)
+        return self
 
 
 class AsignarMembresiaRequest(BaseModel):

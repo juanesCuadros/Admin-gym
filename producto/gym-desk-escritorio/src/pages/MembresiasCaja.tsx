@@ -8,6 +8,7 @@ import { formatCOP, formatDocumento, formatFecha } from '@web/utils/formato';
 import { cajaService } from '../api/caja.service';
 import { ingresoService } from '../api/ingreso.service';
 import { aErrorGymDesk } from '../api/tauri';
+import { FacturaCampos, useFactura } from '../components/FacturaCampos';
 import { PanelPago, usePago } from '../components/PanelPago';
 import { MensajeError } from '../components/Piezas';
 import { useEnvio } from '../hooks/useEnvio';
@@ -89,6 +90,7 @@ export const MembresiasCaja: React.FC<{
   const cobradoEscrito = entero(precioCobrado);
   const total = cobradoEscrito ?? lista;
   const pago = usePago(mostrador.metodos_pago, total, confirmando);
+  const factura = useFactura(confirmando, opciones ? { tipo_documento: opciones.cliente.tipo_documento, documento: opciones.cliente.documento, nombre: opciones.cliente.nombre } : null);
   const puedeCobrar = !!opciones && !opciones.aviso && (!!renovar || !!plan);
 
   const problema = (() => {
@@ -112,6 +114,7 @@ export const MembresiasCaja: React.FC<{
         pagos: r.pagos,
         valor_recibido: r.valor_recibido,
         nota: r.nota,
+        factura: factura.resultado,
       });
       setOpciones(null);
       limpiarCobro();
@@ -207,10 +210,11 @@ export const MembresiasCaja: React.FC<{
       <Modal isOpen={confirmando} onClose={() => !envio.enviando && setConfirmando(false)} title={renovar ? 'Pago de la renovación' : 'Pago del plan'} maxWidth="560px"
         footer={<>
           <Button variant="outline" onClick={() => setConfirmando(false)} disabled={envio.enviando}>Volver</Button>
-          <Button isLoading={envio.enviando} disabled={!pago.resultado} onClick={cobrar}>{renovar ? 'Confirmar renovación' : 'Confirmar venta'}</Button>
+          <Button isLoading={envio.enviando} disabled={!pago.resultado || factura.problema !== null} onClick={cobrar}>{renovar ? 'Confirmar renovación' : 'Confirmar venta'}</Button>
         </>}>
-        <PanelPago metodos={mostrador.metodos_pago} total={total} pago={pago} disabled={envio.enviando}
+        <PanelPago metodos={mostrador.metodos_pago} llaves={mostrador.llaves_pago} total={total} pago={pago} disabled={envio.enviando}
           detalle={`${c?.nombre ?? ''} · ${renovar ? `Renovar ${opciones?.membresia?.plan_nombre ?? 'plan'}` : plan?.nombre ?? ''}${venceNueva ? ` · hasta el ${fecha(venceNueva)}` : ''}`} />
+        {mostrador.facturacion_activa && <FacturaCampos factura={factura} disabled={envio.enviando} />}
         {envio.error && <MensajeError>{envio.error}</MensajeError>}
       </Modal>
     </section>

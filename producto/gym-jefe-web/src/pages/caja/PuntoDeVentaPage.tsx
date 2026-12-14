@@ -17,6 +17,17 @@ import { BuscadorDeportista } from '../../components/ui/BuscadorDeportista';
 import { Cargando, ErrorCarga, MensajeFijo } from '../../components/estados/Estados';
 import { formatCOP, formatFechaHora, formatMiles } from '../../utils/formato';
 import { imprimirRecibo } from '../../utils/imprimirRecibo';
+import { facturacionService } from '../../api/facturacion.service';
+import {
+  FacturaEnRecibo,
+  LlavesDelMedio,
+  SolicitudFacturaForm,
+  errorClienteFactura,
+  facturaVacia,
+  solicitudDe,
+  useDatosCobro,
+  type ValorFactura,
+} from '../../components/caja/OpcionesCobro';
 import { FormularioDeportista } from '../deportistas/FormularioDeportista';
 import {
   FilaMedio,
@@ -25,6 +36,7 @@ import {
   filasIniciales,
   mediosDeFilas,
   repartoCompleto,
+  metodoAlElegirTipo,
   tipoMedioDe,
 } from '../../components/ui/PagoDividido';
 import type { ProductoResponse } from '../../types/inventario.types';
@@ -105,6 +117,10 @@ export const PuntoDeVentaPage: React.FC = () => {
   const [reciboCliente, setReciboCliente] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [registrandoVisitante, setRegistrandoVisitante] = useState(false);
+  // Factura electrónica (solo si el cliente la pide) y llaves de pago del gimnasio.
+  const { estado: estadoFacturacion, llaves } = useDatosCobro();
+  const [factura, setFactura] = useState<ValorFactura>(facturaVacia());
+  const [transmitiendo, setTransmitiendo] = useState(false);
   // Pago mixto: `null` = un solo medio.
   const [filasMedio, setFilasMedio] = useState<FilaMedio[] | null>(null);
   // Tablet/móvil: la venta es un panel que sube desde abajo.
@@ -212,7 +228,15 @@ export const PuntoDeVentaPage: React.FC = () => {
   const puedeAbrirCobro = puedeVender && turnoAbierto && lineas.length > 0 && !hayErroresLineas;
   // GW-RF-17 CA3: el pase de día deja al visitante con registro mínimo.
   const paseDiaSinCliente = lineas.some((l) => l.tipo === 'pase_dia') && !cliente;
-  const puedeCobrar = puedeAbrirCobro && !errorRecibido && !metodoVacio && !repartoIncompleto && !paseDiaSinCliente && !enviando;
+  const errorFactura = factura.pedir ? errorClienteFactura(factura.cliente) : null;
+  const puedeCobrar =
+    puedeAbrirCobro && !errorRecibido && !metodoVacio && !repartoIncompleto && !paseDiaSinCliente && !errorFactura && !enviando;
+  const tiposFactura = Array.from(new Set(lineas.map((l) => (l.tipo === 'producto' ? 'producto' : 'pase')))) as ('producto' | 'pase')[];
+
+  // El comprador de la factura sale del cliente elegido (se puede cambiar).
+  useEffect(() => {
+    setFactura((f) => ({ ...facturaVacia(cliente), pedir: f.pedir }));
+  }, [cliente]);
 
   // ---- Carrito ----
   const agregarProducto = (p: ProductoResponse) => {
@@ -287,7 +311,7 @@ export const PuntoDeVentaPage: React.FC = () => {
 
   const imprimir = () => {
     if (!recibo) return;
-    if (!imprimirRecibo(recibo, tenant.nombre, reciboCliente)) {
+    if (!imprimirRecibo(recibo, tenant.nombre, reciboCliente, llaves)) {
       showToast('warning', 'No se pudo abrir la impresión', 'Permite las ventanas emergentes de este sitio e inténtalo de nuevo.');
     }
   };
@@ -327,10 +351,21 @@ export const PuntoDeVentaPage: React.FC = () => {
           pagos: filasMedio ? mediosDeFilas(filasMedio) : undefined,
           valor_recibido: aCobrarEnEfectivo > 0 && recibido !== null ? recibido : undefined,
           items,
+          factura: solicitudDe(factura),
         },
         clave
       );
       setRecibo(venta);
+      setFactura(facturaVacia());
+      if (venta.factura && venta.factura.estado === 'pendiente') {
+        // La factura ya quedó con la venta; se envía a la DIAN ahora y, si Factus no responde, el servidor reintenta.
+        setTransmitiendo(true);
+        facturacionService
+          .transmitir(venta.factura.id)
+          .then((f) => setRecibo((r) => (r && r.id === venta.id ? { ...r, factura: f } : r)))
+          .catch(() => undefined)
+          .finally(() => setTransmitiendo(false));
+      }
       setReciboCliente(cliente?.nombre ?? null);
       setLineas([]);
       setCliente(null);
@@ -674,6 +709,7 @@ export const PuntoDeVentaPage: React.FC = () => {
                 </li>
               ))}
             </ul>
+            <FacturaEnRecibo factura={recibo.factura} transmitiendo={transmitiendo} />
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -762,7 +798,11 @@ export const PuntoDeVentaPage: React.FC = () => {
                     label="Método de pago"
                     value={metodo}
                     maxLength={50}
-                    onChange={(e) => setMetodo(e.target.value)}
+                    placeholder="Ej. Nequi, tarjeta"
+                    onChange={(e) => {
+                      setMetodo(e.target.value);
+                      if (e.target.value.trim()) setTipoMedioManual(tipoMedioDe(e.target.value));
+                    }}
                     error={metodoVacio ? 'Escribe el método de pago.' : undefined}
                   />
                   <div className="form-group" role="radiogroup" aria-label="Tipo de medio">
@@ -780,7 +820,10 @@ export const PuntoDeVentaPage: React.FC = () => {
                           role="radio"
                           aria-checked={tipoMedioManual === valor}
                           className={tipoMedioManual === valor ? 'active' : ''}
-                          onClick={() => setTipoMedioManual(valor)}
+                          onClick={() => {
+                            setTipoMedioManual(valor);
+                            setMetodo((actual) => metodoAlElegirTipo(actual, valor));
+                          }}
                         >
                           {texto}
                         </button>
@@ -807,6 +850,16 @@ export const PuntoDeVentaPage: React.FC = () => {
                   )}
                 </>
               )}
+
+              <LlavesDelMedio llaves={llaves} metodos={filasMedio ? filasMedio.map((f) => f.metodo) : [metodo]} />
+
+              <SolicitudFacturaForm
+                estado={estadoFacturacion}
+                tipos={tiposFactura}
+                valor={factura}
+                onChange={setFactura}
+                disabled={enviando}
+              />
 
             <div className="venta-total" style={{ padding: 0, border: 0 }}>
               <span>Total</span>

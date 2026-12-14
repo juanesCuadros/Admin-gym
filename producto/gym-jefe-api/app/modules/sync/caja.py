@@ -8,8 +8,9 @@ Reglas (ALCANCE_APP_ESCRITORIO.md §5.1 y decisiones del 22-nov-2026, A1 a A3):
   de la estación y el del servidor son el mismo, movimiento por movimiento.
 - Un turno abierto en una estación es de esa estación. Si al llegar ya había (o hubo mientras tanto) otro
   turno abierto en el gimnasio, se registra igual como "turno simultáneo". Cada uno se cierra con su arqueo.
-- Si el Jefe cerró a la fuerza el turno de la estación, lo que ella siga cobrando se registra en ese
-  turno y queda por revisar: el efectivo está en esa caja.
+- Si el Jefe cerró a la fuerza el turno de la estación, el turno cerrado no se toca (P-11): lo que ella siga
+  cobrando o pagando va al siguiente turno abierto de la estación y queda por revisar (E-42). Mientras la
+  estación no abra ese turno, la operación queda retenida y no se pierde.
 - Precio: se respeta el que tenía la estación y se marca si difiere del actual. Stock: se descuenta aunque
   quede negativo y se marca. Descuento fuera de la regla vigente: se registra y se marca.
 """
@@ -26,7 +27,8 @@ from app.core.audit import AuditService
 from app.modules.caja.service import CajaService
 from app.modules.sync.dependencias import EstacionAutenticada
 from app.modules.sync.ingresos import hora_del_ingreso
-from app.modules.sync.push import Contexto, Efecto, OperacionInvalida, Revision
+from app.modules.sync.push import Contexto, Efecto, OperacionInvalida, OperacionRetenida, Revision
+from app.modules.sync.linea_web import factura_de_operacion
 
 MAX_MONTO = 100_000_000  # 100 millones de pesos: más que eso en un solo movimiento es un error de digitación.
 
@@ -66,6 +68,8 @@ class _PayloadVenta(BaseModel):
     pagos: List[_Medio] = Field(default_factory=list, max_length=5)
     valor_recibido: Optional[int] = Field(None, ge=0, le=MAX_MONTO)
     nota: Optional[str] = Field(None, max_length=300)
+    # Solo cuando el cliente pide factura electrónica. Se valida aparte: un comprador mal escrito no rechaza la venta.
+    factura: Optional[Dict[str, Any]] = None
 
 
 class _PayloadEgreso(BaseModel):
@@ -160,15 +164,44 @@ async def _turno_de_la_estacion(ctx: Contexto, turno_id: UUID) -> dict:
     return dict(turno)
 
 
-def _revision_turno_cerrado(ctx: Contexto, turno: dict, que: str) -> Optional[Revision]:
+async def _turno_para_movimiento(ctx: Contexto, turno_id: UUID, que: str) -> tuple[dict, Optional[Revision]]:
+    """
+    Turno donde se registra un cobro o un egreso de la estación (E-42).
+
+    Si el turno de la operación sigue abierto, es ese. Si ya se cerró en el servidor (el Jefe lo cerró a la
+    fuerza), el turno cerrado no se toca (P-11): el movimiento va al siguiente turno abierto de esta estación y
+    queda por revisar. Si la estación todavía no ha abierto ese siguiente turno, la operación queda retenida y
+    se vuelve a intentar cuando llegue; no se pierde.
+    """
+    turno = await _turno_de_la_estacion(ctx, turno_id)
     if turno["estado"] == "abierto":
-        return None
-    forma = "a la fuerza" if turno["cierre_forzado"] else "en el servidor"
-    return Revision(
-        entidad="turnos_caja", entidad_id=str(turno["id"]), motivo_codigo="TURNO_CERRADO_EN_SERVIDOR",
-        motivo=f"La estación {ctx.estacion.nombre} registró {que} en un turno que ya se había cerrado {forma}.",
-        detalle={"turno_id": str(turno["id"]), "cerrado_en": turno["cerrado_en"].isoformat() if turno["cerrado_en"] else None},
+        return turno, None
+    res = await ctx.session.execute(
+        text("""
+            SELECT id, staff_id, base_inicial, abierto_en, estado, cierre_forzado, cerrado_en
+            FROM platform.turnos_caja
+            WHERE gimnasio_id = :g AND estacion_id = :e AND estado = 'abierto' AND abierto_en >= :desde AND id <> :t
+            ORDER BY abierto_en
+            LIMIT 1
+            FOR UPDATE
+        """),
+        {"g": ctx.estacion.gimnasio_id, "e": ctx.estacion.id, "desde": turno["abierto_en"], "t": turno["id"]},
     )
+    siguiente = res.mappings().first()
+    forma = "a la fuerza" if turno["cierre_forzado"] else "en el servidor"
+    if siguiente is None:
+        raise OperacionRetenida(
+            "ESPERA_SIGUIENTE_TURNO",
+            f"El turno de esta operación se cerró {forma}. Se registrará en el siguiente turno que abra esta estación.",
+        )
+    revision = Revision(
+        entidad="turnos_caja", entidad_id=str(siguiente["id"]), motivo_codigo="TURNO_CERRADO_EN_SERVIDOR",
+        motivo=(f"La estación {ctx.estacion.nombre} registró {que} en un turno que ya se había cerrado {forma}. "
+                "Se registró en el siguiente turno abierto de la estación."),
+        detalle={"turno_original_id": str(turno["id"]), "turno_destino_id": str(siguiente["id"]),
+                 "cerrado_en": turno["cerrado_en"].isoformat() if turno["cerrado_en"] else None},
+    )
+    return dict(siguiente), revision
 
 
 # ---------------------------------------------------------------------------
@@ -301,9 +334,9 @@ async def venta(ctx: Contexto) -> Efecto:
     _validar_venta(datos)
     gym_id = ctx.estacion.gimnasio_id
     venta_id = ctx.op.id
-    turno = await _turno_de_la_estacion(ctx, datos.turno_id)
+    turno, revision_turno = await _turno_para_movimiento(ctx, datos.turno_id, "una venta")
     momento, revision_reloj = _hora(ctx, "ventas")
-    revisiones: List[Optional[Revision]] = [_revision_turno_cerrado(ctx, turno, "una venta")]
+    revisiones: List[Optional[Revision]] = [revision_turno]
 
     # Cliente: si ya no existe, la venta se guarda sin él; si está desactivado, se guarda y se marca.
     deportista_id = datos.deportista_id
@@ -435,8 +468,13 @@ async def venta(ctx: Contexto) -> Efecto:
     )
     revisiones.append(await _permiso_caja(ctx, "crear", "una venta"))
     revisiones.append(revision_reloj)
+    extra_factura, revision_factura = await factura_de_operacion(ctx, staff, datos.factura, "ventas", venta_id=venta_id)
+    revisiones.append(revision_factura)
     revision = _unir(revisiones, "ventas", str(venta_id))
-    return Efecto(respuesta={"venta_id": str(venta_id), "turno_id": str(turno["id"]), "created_at": momento.isoformat()}, revision=revision)
+    return Efecto(
+        respuesta={"venta_id": str(venta_id), "turno_id": str(turno["id"]), "created_at": momento.isoformat(), **extra_factura},
+        revision=revision,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -449,7 +487,7 @@ async def egreso(ctx: Contexto) -> Efecto:
     if len(motivo) < 4:
         raise OperacionInvalida("PAYLOAD_INVALIDO", "El egreso no trae un motivo válido (mínimo 4 letras).")
     gym_id = ctx.estacion.gimnasio_id
-    turno = await _turno_de_la_estacion(ctx, datos.turno_id)
+    turno, revision_turno = await _turno_para_movimiento(ctx, datos.turno_id, "un egreso")
     momento, revision_reloj = _hora(ctx, "egresos_caja")
     await ctx.session.execute(
         text("""
@@ -465,7 +503,7 @@ async def egreso(ctx: Contexto) -> Efecto:
                  "ocurrida_en": momento.isoformat(), "operacion_id": str(ctx.op.id)},
     )
     revision = _unir(
-        [_revision_turno_cerrado(ctx, turno, "un egreso"), await _permiso_caja(ctx, "crear", "un egreso"), revision_reloj],
+        [revision_turno, await _permiso_caja(ctx, "crear", "un egreso"), revision_reloj],
         "egresos_caja", str(ctx.op.id),
     )
     return Efecto(respuesta={"egreso_id": str(ctx.op.id), "turno_id": str(turno["id"])}, revision=revision)

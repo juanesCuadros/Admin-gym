@@ -56,7 +56,7 @@ fn instante_normalizado(v: &Value, campo: &str) -> Option<String> {
 }
 
 fn respuesta_invalida(que: &str) -> ErrorApp {
-    eprintln!("[descarga] respuesta inesperada del servidor: falta {que}");
+    crate::registro::error("red", "RESPUESTA_INVALIDA", &format!("la descarga no trae {que}"));
     ErrorApp::nuevo("RESPUESTA_INVALIDA", "El servidor respondió algo que esta versión de GymDesk no entiende. Actualiza la aplicación.")
 }
 
@@ -86,6 +86,8 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         tx.execute_batch(
             "DELETE FROM gimnasio; DELETE FROM permisos_rol; DELETE FROM planes; DELETE FROM productos;
              DELETE FROM deportistas; DELETE FROM membresias; DELETE FROM congelamientos; DELETE FROM pases_dia;
+             DELETE FROM credenciales_qr;
+             DELETE FROM revisiones; DELETE FROM llaves_pago; DELETE FROM facturacion_config; DELETE FROM facturas;
              UPDATE staff_local SET activo = 0, eliminado = 1;
              UPDATE sync_estado SET descarga_inicial_completa = 0 WHERE id = 1;",
         )?;
@@ -193,11 +195,93 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
         )?;
         total += 1;
     }
+    // QR vigente de cada socio (E-44). Solo viaja el vigente; si llega uno de serie menor (una página
+    // repetida), no pisa al que ya se tiene.
+    for c in filas(r, "credenciales") {
+        let serie = c["serie"].as_i64().filter(|s| *s > 0).ok_or_else(|| respuesta_invalida("credenciales.serie"))?;
+        tx.execute(
+            "INSERT INTO credenciales_qr (deportista_id, id, serie, vence) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(deportista_id) DO UPDATE SET id = excluded.id, serie = excluded.serie, vence = excluded.vence
+               WHERE excluded.serie >= credenciales_qr.serie",
+            params![obligatorio(c, "deportista_id")?, obligatorio(c, "id")?, serie, obligatorio(c, "vence")?],
+        )?;
+        total += 1;
+    }
+    // Llaves públicas para verificar los QR sin red. Cada página trae la lista completa; un servidor
+    // anterior a E-44 no la manda y entonces no se toca.
+    if let Some(llaves) = r["llaves_credencial"].as_array() {
+        tx.execute("DELETE FROM llaves_credencial", [])?;
+        for l in llaves {
+            let kid = l["kid"].as_i64().filter(|k| (1..=255).contains(k)).ok_or_else(|| respuesta_invalida("llaves_credencial.kid"))?;
+            let publica = obligatorio(l, "publica")?;
+            if crate::acceso::credencial::hex_a_bytes(&publica).map(|b| b.len()) != Some(32) {
+                return Err(respuesta_invalida("llaves_credencial.publica"));
+            }
+            tx.execute("INSERT INTO llaves_credencial (kid, publica) VALUES (?1, ?2)", params![kid, publica.to_lowercase()])?;
+        }
+    }
+
+    // Cómo resolvió el Jefe lo que esta estación dejó por revisar (E-34).
+    for v in filas(r, "revisiones") {
+        tx.execute(
+            "INSERT OR REPLACE INTO revisiones (id, operacion_id, motivo_codigo, motivo, estado_revision, resolucion,
+               revisado_por_nombre, revisado_en, nota_revision)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                obligatorio(v, "id")?, obligatorio(v, "operacion_id")?, obligatorio(v, "motivo_codigo")?, obligatorio(v, "motivo")?,
+                obligatorio(v, "estado_revision")?, texto(v, "resolucion"), texto(v, "revisado_por_nombre"),
+                instante_normalizado(v, "revisado_en"), texto(v, "nota_revision"),
+            ],
+        )?;
+        total += 1;
+    }
+    // Llaves de pago del gimnasio. Si el QR cambió (otra `qr_url`) se borra la imagen guardada para bajarla de nuevo.
+    for l in filas(r, "llaves_pago") {
+        tx.execute(
+            "INSERT INTO llaves_pago (id, tipo, valor, titular, metodo, orden, activa, qr_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET tipo = excluded.tipo, valor = excluded.valor, titular = excluded.titular,
+               metodo = excluded.metodo, orden = excluded.orden, activa = excluded.activa,
+               qr_data_url = CASE WHEN llaves_pago.qr_url IS excluded.qr_url THEN llaves_pago.qr_data_url ELSE NULL END,
+               qr_url = excluded.qr_url",
+            params![
+                obligatorio(l, "id")?, obligatorio(l, "tipo")?, obligatorio(l, "valor")?, texto(l, "titular"), texto(l, "metodo"),
+                entero(l, "orden"), booleano(l, "activa"), texto(l, "qr_url"),
+            ],
+        )?;
+        total += 1;
+    }
+    // Facturación electrónica (sin credenciales): si el gimnasio puede facturar, el IVA por tipo y el código DIAN de cada medio.
+    for f in filas(r, "facturacion") {
+        tx.execute(
+            "INSERT OR REPLACE INTO facturacion_config (id, activa, ambiente, nit, razon_social, impuestos, medios_dian, faltantes)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                obligatorio(f, "id")?, booleano(f, "activa"), texto(f, "ambiente"), texto(f, "nit"), texto(f, "razon_social"),
+                f["impuestos"].to_string(), f["medios_dian"].to_string(), f["faltantes"].to_string(),
+            ],
+        )?;
+        total += 1;
+    }
+    // Las facturas de los últimos días: el estado de lo que se pidió desde aquí o desde la web.
+    for f in filas(r, "facturas") {
+        tx.execute(
+            "INSERT OR REPLACE INTO facturas (id, venta_id, pago_membresia_id, estado, numero, cufe, qr_url, public_url, motivo, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                obligatorio(f, "id")?, texto(f, "venta_id"), texto(f, "pago_membresia_id"), obligatorio(f, "estado")?, texto(f, "numero"),
+                texto(f, "cufe"), texto(f, "qr_url"), texto(f, "public_url"), texto(f, "motivo"), instante_normalizado(f, "created_at"),
+            ],
+        )?;
+        total += 1;
+    }
     // Lo cobrado aquí que aún no llegó al servidor no se deshace con la descarga.
     crate::caja::membresias::reaplicar_sin_subir(&tx)?;
 
     // Un pase de día solo sirve el día en que se pagó: los viejos ya no hacen falta.
     tx.execute("DELETE FROM pases_dia WHERE created_at < ?1", [a_texto(ahora - chrono::Duration::days(3))])?;
+    // Las facturas viejas ya no hacen falta aquí (el servidor las guarda): se conservan 15 días.
+    tx.execute("DELETE FROM facturas WHERE created_at < ?1", [a_texto(ahora - chrono::Duration::days(15))])?;
 
     for e in r["eliminados"].as_array().into_iter().flatten() {
         let id = obligatorio(e, "id")?;
@@ -209,6 +293,7 @@ pub fn aplicar_pagina(conn: &Connection, ahora: DateTime<Utc>, r: &Value) -> Res
             Some("membresias") => tx.execute("DELETE FROM membresias WHERE id = ?1", [&id])?,
             Some("congelamientos") => tx.execute("DELETE FROM congelamientos WHERE id = ?1", [&id])?,
             Some("ventas") => tx.execute("DELETE FROM pases_dia WHERE id = ?1", [&id])?,
+            Some("llaves_pago") => tx.execute("DELETE FROM llaves_pago WHERE id = ?1", [&id])?,
             Some("permisos_rol") => tx.execute("DELETE FROM permisos_rol WHERE id = ?1", [&id])?,
             Some("staff") => tx.execute("UPDATE staff_local SET activo = 0, eliminado = 1 WHERE id = ?1", [&id])?,
             _ => 0,

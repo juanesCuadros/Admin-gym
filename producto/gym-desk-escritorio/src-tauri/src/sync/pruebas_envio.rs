@@ -44,6 +44,9 @@ impl Transporte for ServidorDePrueba {
             }
             return Ok(pagina("c", false, json!({})));
         }
+        if p.ruta == "/sync/alertas" {
+            return Ok(json!({ "generado_en": "2026-11-12T15:00:00Z", "total": 0, "por_tipo": {}, "items": [] }));
+        }
         self.envios.fetch_add(1, Ordering::SeqCst);
         let ops = p.cuerpo.unwrap()["operaciones"].as_array().unwrap().clone();
         self.tamanos.lock().unwrap().push(ops.len());

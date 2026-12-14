@@ -60,9 +60,31 @@ export interface ItemCola {
   intentos: number;
   codigo: string | null;
   mensaje: string | null;
+  /** Si quedó por revisar y el Jefe ya la resolvió en la web. */
+  resolucion: 'visto' | 'aplicar' | 'ajustar' | 'anular' | null;
+  revisado_por_nombre: string | null;
+  nota_revision: string | null;
 }
 
 export interface PaginaCola {
   items: ItemCola[];
   total: number;
+}
+
+export interface Diagnostico {
+  version_app: string;
+  estacion: string | null;
+  cola: ConteosCola | null;
+  /** Últimas líneas del registro de errores (sin datos personales). */
+  registro: string[];
+  carpeta_registro: string | null;
+}
+
+export interface EstadoActualizacion {
+  version_actual: string;
+  disponible: boolean;
+  version: string | null;
+  notas: string | null;
+  /** Por qué no se pudo buscar (sin red, sin configurar). No es un error para el usuario. */
+  aviso: string | null;
 }
