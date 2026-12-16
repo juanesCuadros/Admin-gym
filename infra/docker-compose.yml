@@ -75,6 +75,7 @@ services:
       SIGNUP_TOKEN_HORAS: ${SIGNUP_TOKEN_HORAS:-24}
       EXPORTS_DIR: /app/data/exports
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL}
+      FACTUS_ENCRYPTION_KEY: ${FACTUS_ENCRYPTION_KEY:-}
       FORWARDED_ALLOW_IPS: *red-proxies
     volumes:
       # Exportaciones al cancelar un gimnasio (SA-RF-30): deben sobrevivir a un rebuild.
@@ -150,6 +151,8 @@ services:
       # QR firmado de entrada (E-44). Opcional: sin llave el portal no muestra el QR.
       CREDENCIAL_QR_LLAVE_PRIVADA: ${CREDENCIAL_QR_LLAVE_PRIVADA:-}
       CREDENCIAL_QR_KID: ${CREDENCIAL_QR_KID:-1}
+      # Cifra las credenciales de Factus (64 hex). La leen también en super-admin-api.
+      FACTUS_ENCRYPTION_KEY: ${FACTUS_ENCRYPTION_KEY:-}
       EMAIL_MODO: ${EMAIL_MODO:-log}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_REMITENTE: ${EMAIL_REMITENTE}
