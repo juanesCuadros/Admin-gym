@@ -14,11 +14,11 @@ nada se cambia a mano por SSH sin dejarlo versionado.
 | Respaldos | `/home/deploy/gymos-respaldos` + copia en Google Drive (`drive:gymos-respaldos`) |
 | Proyecto compose | `gymos-prod` (`infra/docker-compose.yml`) |
 
-El VPS es **compartido con resttodash**. Su contenedor `resttodash-nginx` es el dueño de los puertos 80/443 y
+El VPS es **compartido con resttodash**. Su contenedor de borde `edge-nginx` (antes `resttodash-nginx`) es el dueño de los puertos 80/443 y
 termina el HTTPS de los dos proyectos:
 
 ```
-internet ──443──> resttodash-nginx ──red docker "resttodash"──> gymos-sitio  (sitio-publico)  ──> super-admin-api ─┐
+internet ──443──> edge-nginx ──red docker "resttodash"──> gymos-sitio  (sitio-publico)  ──> super-admin-api ─┐
                   (incluye infra/nginx/gymos.conf)            ├─> gymos-admin  (super-admin-vista) ──> super-admin-api ─┼─> db
                                                               └─> gymos-web    (web)               ──> api ─────────────┘
                                                                   red interna "gymos-prod_gymos": db y APIs no salen de aquí
@@ -42,7 +42,7 @@ internet ──443──> resttodash-nginx ──red docker "resttodash"──> 
 - Su nginx se cambia **solo por commit** en su repo (`infra/nginx/nginx.conf`, `infra/docker-compose.yml`): su
   workflow `infra.yml` hace `git reset --hard` en el VPS, valida con `nginx -t` y recrea el contenedor. Un cambio
   a mano en el servidor se pierde en el siguiente despliegue de resttodash.
-- Antes de cualquier recarga del nginx de borde: `docker exec resttodash-nginx nginx -t`.
+- Antes de cualquier recarga del nginx de borde: `docker exec edge-nginx nginx -t`.
 
 ## 2. Primera instalación
 
@@ -112,7 +112,7 @@ docker run --rm -v "$PWD/nginx/certbot/conf:/etc/letsencrypt" -v "$PWD/nginx/cer
 
 ### 2.6 Conectar GymOS al nginx de resttodash
 
-Cambio en el repo de resttodash (PR a `main`; su workflow lo aplica y recrea `resttodash-nginx`, ~2 s de corte):
+Cambio en el repo de resttodash (PR a `main`; su workflow lo aplica y recrea el nginx de borde, hoy `edge-nginx`, ~2 s de corte):
 
 1. `infra/nginx/nginx.conf`, dentro de `http {}`, justo antes del primer `server {`:
    ```nginx
@@ -202,7 +202,7 @@ cd ~/gymos && DB_CONTENEDOR=gymos-prod-db-1 sh infra/migrar.sh --estado   # qué
    docker run --rm -v "$PWD/nginx/certbot/conf:/etc/letsencrypt" -v "$PWD/nginx/certbot/www:/var/www/certbot" \
      certbot/certbot certonly --webroot -w /var/www/certbot --cert-name gymdeskcolombia.com --expand \
      -d gymdeskcolombia.com -d www.gymdeskcolombia.com -d admin.gymdeskcolombia.com -d demo.gymdeskcolombia.com -d <sub>.gymdeskcolombia.com
-   docker exec resttodash-nginx nginx -t && docker exec resttodash-nginx nginx -s reload
+   docker exec edge-nginx nginx -t && docker exec edge-nginx nginx -s reload
    ```
 3. Agregar `https://<sub>.gymdeskcolombia.com` a `PLATFORM_CORS_ORIGINS` en `.env` y `docker compose up -d api`.
 4. Crear el gimnasio en el Super Admin con ese subdominio. `gymos.conf` no se toca: atiende cualquier subdominio.
@@ -212,7 +212,7 @@ cd ~/gymos && DB_CONTENEDOR=gymos-prod-db-1 sh infra/migrar.sh --estado   # qué
 ```bash
 cd ~/gymos/infra
 docker compose logs -f --tail 100 api              # o super-admin-api, web, db...
-docker logs --tail 100 resttodash-nginx 2>&1 | grep gymdesk
+docker logs --tail 100 edge-nginx 2>&1 | grep gymdesk
 ```
 
 Los logs rotan solos (10 MB × 3 por contenedor).
@@ -287,7 +287,7 @@ borde (los certificados están en un montaje de carpeta, así que `reload` los t
 > cd /home/deploy/resttodash/infra && \
 > docker run --rm -v "$PWD/nginx/certbot/conf:/etc/letsencrypt" -v "$PWD/nginx/certbot/www:/var/www/certbot" \
 >   certbot/certbot renew --webroot -w /var/www/certbot --quiet && \
-> docker exec resttodash-nginx nginx -t && docker exec resttodash-nginx nginx -s reload
+> docker exec edge-nginx nginx -t && docker exec edge-nginx nginx -s reload
 > ```
 >
 > Prueba sin emitir nada: el mismo `docker run` con `renew --dry-run`.
