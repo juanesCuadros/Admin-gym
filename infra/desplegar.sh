@@ -13,7 +13,7 @@
 #   5. Espera a que todos queden sanos. Si alguno no, vuelve a las imágenes del despliegue anterior y
 #      sale con error. El esquema NO se revierte: por eso las migraciones deben ser compatibles con la
 #      versión anterior del código (ver infra/migrar.sh).
-#   6. Si cambió infra/nginx/gymos.conf, lo valida y recarga el nginx de entrada (el de resttodash).
+#   6. Si cambió infra/nginx/gymos.conf, lo valida y recarga el nginx de entrada (el de borde).
 set -eu
 
 TAG=${1:?"Uso: desplegar.sh <tag> (el sha del commit)"}
@@ -23,7 +23,16 @@ cd "$INFRA"
 COMPOSE="docker compose -f docker-compose.yml --env-file .env"
 ESTADO_DIR="$HOME/.gymos-despliegue"
 PREDESPLIEGUE="$HOME/gymos-respaldos/predespliegue"
-NGINX_ENTRADA=${NGINX_ENTRADA:-resttodash-nginx}
+# El nginx de borde cambió de nombre al migrar resttodash: se usa el que esté corriendo.
+if [ -z "${NGINX_ENTRADA:-}" ]; then
+  for candidato in edge-nginx resttodash-nginx; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$candidato" 2>/dev/null || echo false)" = "true" ]; then
+      NGINX_ENTRADA=$candidato
+      break
+    fi
+  done
+  NGINX_ENTRADA=${NGINX_ENTRADA:-resttodash-nginx}
+fi
 SERVICIOS="api web super-admin-api super-admin-vista sitio-publico"
 mkdir -p "$ESTADO_DIR" "$PREDESPLIEGUE"
 
