@@ -107,17 +107,20 @@ fn veinticuatro_horas_sin_red_y_al_reconectar_no_hay_duplicados_ni_perdidas() {
     let mut espera = Espera::default();
     let mut esperas_maximas = 0;
     for paso in 0..144 {
-        // Cada 10 minutos: la pantalla se bloqueó por inactividad y alguien la desbloquea con su PIN.
+        // Cada 10 minutos: la sesión ya no se bloquea sola por inactividad; a veces alguien la bloquea a mano
+        // y la desbloquea con su PIN (con un intento malo de vez en cuando).
         reloj.avanzar(Duration::minutes(10));
         {
             let conn = base.lock().unwrap();
             let mut gestor = sesion.lock().unwrap();
-            assert_eq!(gestor.estado(&conn, reloj.ahora()).unwrap().estado, "bloqueada");
-            if paso % 9 == 4 {
-                // De vez en cuando se equivocan de PIN.
-                assert!(gestor.desbloquear(&conn, reloj.ahora(), Credencial::Pin("0000")).is_err());
+            assert_eq!(gestor.estado(&conn, reloj.ahora()).unwrap().estado, "activa");
+            if paso % 3 == 1 {
+                gestor.bloquear(&conn, reloj.ahora()).unwrap();
+                if paso % 9 == 4 {
+                    assert!(gestor.desbloquear(&conn, reloj.ahora(), Credencial::Pin("0000")).is_err());
+                }
+                gestor.desbloquear(&conn, reloj.ahora(), Credencial::Pin("4821")).expect("desbloquear sin red");
             }
-            gestor.desbloquear(&conn, reloj.ahora(), Credencial::Pin("4821")).expect("desbloquear sin red");
             if paso % 12 == 11 {
                 // Cambio de turno: cierra sesión y entra otra vez con PIN, todo sin red.
                 let id = gestor.estado(&conn, reloj.ahora()).unwrap().usuario.unwrap().id;

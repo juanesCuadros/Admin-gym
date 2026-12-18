@@ -222,11 +222,6 @@ pub fn estado_sesion(estado: State<'_, EstadoApp>) -> Resultado<EstadoSesion> {
 }
 
 #[tauri::command]
-pub fn registrar_actividad(estado: State<'_, EstadoApp>) -> Resultado<EstadoSesion> {
-    estado.con_base(|conn, sesion, ahora| sesion.registrar_actividad(conn, ahora))
-}
-
-#[tauri::command]
 pub fn personal_con_pin(estado: State<'_, EstadoApp>) -> Resultado<Vec<PersonaConPin>> {
     estado.con_base(|conn, _, _| sesion::personal_con_pin(conn))
 }
@@ -374,47 +369,22 @@ pub struct EstadoCaja {
 
 #[tauri::command]
 pub fn caja_estado(estado: State<'_, EstadoApp>) -> Resultado<EstadoCaja> {
-    estado.con_base(|conn, sesion, ahora| {
+    let r = estado.con_base(|conn, sesion, ahora| {
         let usuario = sesion.exigir_activa(conn, ahora)?;
-        let turno = match caja::turno_abierto(conn)? {
-            Some(t) => Some(caja::resumen(conn, &t.id)?),
-            None => None,
+        // El auto-turno diario se abre solo para quien puede operar la caja; los demás solo ven lo que haya.
+        let turno = match caja::turno_del_dia(conn, ahora, &usuario) {
+            Ok(r) => Some(r),
+            Err(e) if e.codigo == "PERMISO_DENEGADO" => match caja::turno_abierto(conn)? {
+                Some(t) => Some(caja::resumen(conn, &t.id)?),
+                None => None,
+            },
+            Err(e) => return Err(e),
         };
         Ok(EstadoCaja { turno, mostrador: caja::datos_mostrador(conn, &usuario)? })
-    })
-}
-
-/// Con red, nada cambia (A1): se consulta al servidor y se rechaza si ya hay otro turno abierto en el
-/// gimnasio. Sin red, se abre igual y queda marcado como "sin confirmar". Sale a la red: es `async`.
-#[tauri::command(async)]
-pub fn caja_abrir_turno(estado: State<'_, EstadoApp>, base_inicial: i64) -> Resultado<caja::ResumenTurno> {
-    let credenciales = estado.con_base(|conn, sesion, ahora| {
-        let usuario = sesion.exigir_activa(conn, ahora)?;
-        exigir_operable(conn, ahora)?;
-        caja::exigir_permiso_caja(conn, &usuario)?;
-        if caja::turno_abierto(conn)?.is_some() {
-            return Err(ErrorApp::nuevo("TURNO_YA_ABIERTO", "Ya hay un turno de caja abierto en esta estación."));
-        }
-        crate::sync::descarga::credenciales(conn)
     })?;
-    let confirmacion = caja::confirmar_turno_unico(estado.transporte.as_ref(), credenciales.as_ref())?;
-    let resumen = estado.con_base(|conn, sesion, ahora| {
-        let usuario = sesion.exigir_activa(conn, ahora)?;
-        caja::abrir_turno(conn, ahora, &usuario, base_inicial, confirmacion)
-    })?;
+    // El turno del día o su cierre automático ya quedaron en la cola: despierta al sincronizador.
     estado.despertar();
-    Ok(resumen)
-}
-
-#[tauri::command]
-pub fn caja_cerrar_turno(estado: State<'_, EstadoApp>, efectivo_contado: i64, nota: Option<String>) -> Resultado<caja::ResumenTurno> {
-    let resumen = estado.con_base(|conn, sesion, ahora| {
-        let usuario = sesion.exigir_activa(conn, ahora)?;
-        exigir_operable(conn, ahora)?;
-        caja::cerrar_turno(conn, ahora, &usuario, efectivo_contado, nota.as_deref())
-    })?;
-    estado.despertar();
-    Ok(resumen)
+    Ok(r)
 }
 
 #[tauri::command]
@@ -768,14 +738,22 @@ pub fn caja_movimientos(estado: State<'_, EstadoApp>, turno_id: Option<String>) 
 /// Cierre diario de esta estación (A3). Sin fecha, el de hoy (día de Bogotá).
 #[tauri::command]
 pub fn caja_cierre_diario(estado: State<'_, EstadoApp>, fecha: Option<String>) -> Resultado<caja::CierreDiario> {
-    estado.con_base(|conn, sesion, ahora| {
-        sesion.exigir_activa(conn, ahora)?;
+    let r = estado.con_base(|conn, sesion, ahora| {
+        let usuario = sesion.exigir_activa(conn, ahora)?;
+        // Si el día ya cambió, el turno de ayer se cierra solo antes de mostrar su resumen.
+        if let Err(e) = caja::cerrar_turnos_vencidos(conn, ahora, &usuario) {
+            if e.codigo != "PERMISO_DENEGADO" {
+                return Err(e);
+            }
+        }
         let dia = match fecha.as_deref() {
             Some(f) => f.parse().map_err(|_| ErrorApp::nuevo("FECHA_INVALIDA", "La fecha debe tener la forma AAAA-MM-DD."))?,
             None => fecha_negocio(ahora),
         };
         caja::cierre_diario(conn, dia)
-    })
+    })?;
+    estado.despertar();
+    Ok(r)
 }
 
 /// Cuadre mensual (E-35): el reporte del gimnasio con red y, siempre, lo de esta estación. Sin mes, el actual.

@@ -1,6 +1,7 @@
 //! Criterio de terminado de la fase 3A: un día de caja sin red y, al reconectar, el turno del servidor es
-//! igual al de la estación peso por peso y por medio de pago, sin duplicados, y el stock coincide. Dos
-//! conflictos provocados (turno simultáneo y stock negativo) terminan por revisar sin perder nada.
+//! igual al de la estación peso por peso y por medio de pago, sin duplicados, y el stock coincide.
+//! La estación usa su auto-turno diario (base 0, sin arqueo), que convive con la caja web abierta; el conflicto
+//! provocado de stock negativo termina por revisar sin perder nada.
 //!
 //! Base SQLCipher en disco, HTTP contra la API del gimnasio y su PostgreSQL. El "sin red" se hace
 //! cortando el transporte de la estación; el servidor sigue arriba y la web sigue trabajando.
@@ -25,7 +26,7 @@ use crate::reloj::pruebas::RelojFijo;
 use crate::reloj::{a_texto, Reloj};
 use crate::sesion::UsuarioSesion;
 use crate::sync::activacion::activar;
-use crate::sync::descarga::{credenciales, ResultadoDescarga};
+use crate::sync::descarga::ResultadoDescarga;
 use crate::sync::motor::{ciclo, enviar_pendientes};
 use crate::sync::outbox::conteos;
 use crate::sync::transporte::{ErrorTransporte, Peticion, Transporte, TransporteHttp};
@@ -103,22 +104,17 @@ fn un_dia_de_caja_sin_red_queda_igual_en_el_servidor() {
         })
         .unwrap();
 
-    // ---- A1 con red: la web tiene la caja abierta y la estación no puede abrir --------------------
+    // ---- La web tiene su caja abierta. La estación no prechequea: su auto-turno diario convive con ella ----
     let turno_web = web("POST", "/caja/turnos/abrir", json!({ "base_inicial": 10000 }));
-    let cred = credenciales(&base.lock().unwrap()).unwrap();
-    let rechazo = confirmar_turno_unico(&t, cred.as_ref()).unwrap_err();
-    assert_eq!(rechazo.codigo, "TURNO_AJENO_ABIERTO");
-    assert!(rechazo.mensaje.contains("la web"), "{}", rechazo.mensaje);
 
-    // ---- Se cae la red. La estación abre sin poder confirmar ------------------------------------
+    // ---- Se cae la red. La estación abre sola su turno del día (base 0) al primer uso ------------------
     t.sin_red.store(true, Ordering::SeqCst);
-    let confirmacion = confirmar_turno_unico(&t, cred.as_ref()).unwrap();
-    assert_eq!(confirmacion, Confirmacion::SinRed);
     let turno = {
         let conn = base.lock().unwrap();
-        abrir_turno(&conn, reloj.ahora(), &yo, 50_000, confirmacion).unwrap().turno
+        turno_del_dia(&conn, reloj.ahora(), &yo).unwrap().turno
     };
-    assert!(turno.sin_confirmar);
+    assert_eq!(turno.base_inicial, 0);
+    assert!(!turno.sin_confirmar);
 
     // Mientras tanto, la web vende las 2 barras que quedaban (en la estación todavía figuran 2).
     web("POST", "/caja/ventas", json!({
@@ -216,13 +212,11 @@ fn un_dia_de_caja_sin_red_queda_igual_en_el_servidor() {
     assert!(ciclo(&base, &t, &reloj).unwrap_err().es_sin_conexion());
     assert_eq!(uno(&base.lock().unwrap(), "SELECT count(*) FROM sync_outbox"), en_cola);
 
-    // Cierre del turno con el arqueo exacto.
-    let cierre = {
+    // El auto-turno del día sigue abierto: no hay cierre ni arqueo manual que hacer.
+    {
         let conn = base.lock().unwrap();
-        let esperado = totales(&conn, &turno.id).unwrap().total_esperado_efectivo;
-        cerrar_turno(&conn, reloj.ahora(), &yo, esperado, Some("Cierre del día sin red")).unwrap()
-    };
-    assert_eq!(cierre.turno.diferencia, Some(0));
+        assert_eq!(resumen(&conn, &turno.id).unwrap().turno.estado, "abierto");
+    }
 
     // La web cierra el suyo con su propio arqueo: 10.000 de base + 2 barras.
     let precio_barra: i64 = uno(&base.lock().unwrap(), &format!("SELECT precio FROM productos WHERE id = '{barra}'"));

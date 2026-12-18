@@ -133,6 +133,41 @@ async def test_un_dia_de_caja_queda_igual_en_el_servidor(cliente: AsyncClient, f
     assert sum(1 for a in auditoria if a["accion"] == "REGISTRAR_VENTA_ESTACION") == 3
 
 
+async def test_auto_turno_diario_convive_con_la_web_sin_revision(cliente: AsyncClient, fabrica: Fabrica):
+    gym, jefe, hj, estacion, he = await estacion_activa(cliente, fabrica)
+    # La web tiene su caja abierta. La estación registra su auto-turno diario (base 0, sin arqueo).
+    r = await cliente.post(f"{API}/caja/turnos/abrir", json={"base_inicial": 10000}, headers=hj)
+    assert r.status_code == 201, r.text
+    t = abrir(jefe["id"], base=0, automatico=True)
+    v = venta(jefe["id"], t, [item_pase("pase_clase", 12000)])
+    res = await enviar(cliente, he, t, v)
+    assert [r["resultado"] for r in res] == ["aplicada", "aplicada"], res
+    # No hay alerta de turno simultáneo: el auto-turno de la estación no es un conflicto para el Jefe.
+    assert await _revisiones(gym.id) == []
+    auditoria = await u.acciones_auditoria(gym.id)
+    assert any(a["accion"] == "ABRIR_TURNO_CAJA" and a["detalle"].get("automatico") is True for a in auditoria)
+
+    # La web cierra su propio turno; el de la estación sigue abierto y sin arqueo.
+    r = await cliente.post(f"{API}/caja/turnos/cerrar", json={"efectivo_contado": 10000}, headers=hj)
+    assert r.status_code == 200, r.text
+    turno = await _resumen(cliente, hj, t["id"])
+    assert turno["estado"] == "abierto" and turno["estacion_nombre"] == estacion["nombre"]
+    assert float(turno["base_inicial"]) == 0 and turno["efectivo_contado"] is None and turno["diferencia"] is None
+    assert float(turno["ventas_efectivo"]) == 12000
+
+    # Si en el servidor quedó abierto un turno anterior de esta misma estación, el auto-turno lo cierra solo
+    # con el efectivo esperado (diferencia 0), sin revisión.
+    t2 = abrir(jefe["id"], base=0, automatico=True)
+    res = await enviar(cliente, he, t2)
+    assert res[0]["resultado"] == "aplicada", res
+    fila = (await sql(gym.id, """SELECT estado, round(base_inicial)::bigint AS base, round(efectivo_contado)::bigint AS contado,
+                                        round(diferencia)::bigint AS dif, nota_cierre
+                                 FROM platform.turnos_caja WHERE id = :t""", {"t": t["id"]}))[0]
+    assert (fila["estado"], fila["base"], fila["contado"], fila["dif"]) == ("cerrado", 0, 12000, 0)
+    assert "automático" in (fila["nota_cierre"] or "")
+    assert await _revisiones(gym.id) == []
+
+
 async def test_turno_simultaneo_con_la_web_se_registra_y_queda_por_revisar(cliente: AsyncClient, fabrica: Fabrica):
     gym, jefe, hj, estacion, he = await estacion_activa(cliente, fabrica)
     # La estación abrió sin red a las 8; la web abrió el suyo después, con red.

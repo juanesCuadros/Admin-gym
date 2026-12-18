@@ -3,16 +3,15 @@ Criterio de terminado de la fase 3A de GymDesk Escritorio (aprobado por Juan el 
 
   Un día de caja sin red (turno, ventas, pago mixto y egresos). Al reconectar, el resumen del turno en el
   servidor es igual al de la estación, peso por peso y por medio de pago, sin duplicados, y el stock
-  coincide. Dos conflictos provocados (turno simultáneo y stock negativo) terminan por revisar sin
-  perder un solo movimiento.
+  coincide. El conflicto provocado (stock negativo) termina por revisar sin perder un solo movimiento.
 
 Qué hace:
   1. Crea un gimnasio de prueba con Jefe, recepcionista, permisos, dos productos, un cliente y el precio
      del pase de día.
   2. Levanta la API del gimnasio (uvicorn) contra esa base y pide un código de estación como el Jefe.
-  3. Corre la prueba de la estación (Rust): con red la web tiene la caja abierta y la estación no puede
-     abrir; se cae la red, la estación abre igual, la web vende las últimas barras y la estación vende
-     un día entero (incluida una barra), cierra con su arqueo y reconecta perdiendo una respuesta.
+  3. Corre la prueba de la estación (Rust): con la caja de la web abierta y sin red, la estación abre sola su
+     auto-turno diario (base 0), la web vende las últimas barras y la estación vende un día entero (incluida
+     una barra) y reconecta sin cierre ni arqueo manual, perdiendo una respuesta.
   4. Compara lo que dice la estación con lo que quedó en el servidor.
   5. Borra el gimnasio de prueba.
 
@@ -206,9 +205,11 @@ async def main() -> int:
         comprobaciones = [
             ("Resumen del turno igual peso por peso (base, efectivo, otros medios, egresos, esperado)", srv == loc, f"{srv} vs {loc}"),
             ("Igual por medio de pago", medios_srv == medios_loc, sorted(medios_srv.items())),
-            ("Arqueo igual: contado y diferencia", (turno_srv["contado"], turno_srv["diferencia"]) == (inf["turno"]["efectivo_contado"], inf["turno"]["diferencia"]),
+            ("Auto-turno sin arqueo: contado y diferencia vacíos en la estación y en el servidor",
+             turno_srv["contado"] is None and turno_srv["diferencia"] is None
+             and inf["turno"]["efectivo_contado"] is None and inf["turno"]["diferencia"] is None,
              (turno_srv["contado"], turno_srv["diferencia"])),
-            ("El turno de la estación quedó cerrado y marcado como de estación", turno_srv["estado"] == "cerrado" and turno_srv["de_estacion"], turno_srv["estado"]),
+            ("El turno de la estación quedó abierto y marcado como de estación", turno_srv["estado"] == "abierto" and turno_srv["de_estacion"], turno_srv["estado"]),
             ("Mismas ventas, sin duplicados", ventas_srv["n"] == ventas_srv["d"] == inf["ventas"], ventas_srv["n"]),
             ("Membresías: una renovación y una venta, sin duplicados", pagos_srv["n"] == pagos_srv["d"] == inf["totales"]["num_membresias"] == 2, pagos_srv["n"]),
             ("Mismas fechas de vencimiento en la estación y en el servidor", vence_srv == inf["vencimientos"], f"{vence_srv} vs {inf['vencimientos']}"),
@@ -216,8 +217,8 @@ async def main() -> int:
             ("El servidor recibió cada operación una sola vez", len(ids_srv) == len(set(ids_srv)) == len(ids_est) and set(ids_srv) == set(ids_est), len(ids_srv)),
             ("Stock igual en la estación y en el servidor", stock_ok, {"agua": stock_srv[agua], "barra": stock_srv[barra]}),
             ("La barra quedó en −1 y el agua bajó lo vendido", stock_srv[barra] == -1 and vendidas_agua == 40, (stock_srv[barra], vendidas_agua)),
-            ("Dos conflictos por revisar: turno simultáneo y stock negativo", codigos == ["STOCK_NEGATIVO", "TURNO_SIMULTANEO"], codigos),
-            ("La estación ve los mismos dos por revisar", sorted(c for _, c in inf["revisiones"]) == codigos, inf["revisiones"]),
+            ("Un conflicto por revisar: stock negativo (el auto-turno no alerta por la caja web)", codigos == ["STOCK_NEGATIVO"], codigos),
+            ("La estación ve el mismo conflicto por revisar", sorted(c for _, c in inf["revisiones"]) == codigos, inf["revisiones"]),
             ("El turno simultáneo de la web no perdió nada y cerró con su arqueo", turno_web["estado"] == "cerrado" and turno_web["ventas"] == 1 and turno_web["diferencia"] == 0,
              turno_web),
             ("Cadena de auditoría del servidor íntegra", cadena[0]["rotas"] == 0, cadena[0]["rotas"]),

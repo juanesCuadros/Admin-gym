@@ -2,7 +2,7 @@
 //!
 //! - Ingreso con correo + contraseña, o eligiendo a la persona + PIN de 4 números.
 //! - 5 intentos fallidos bloquean ese ingreso 15 minutos (P-16); un éxito reinicia la cuenta.
-//! - 5 minutos sin actividad bloquean la pantalla; se desbloquea con PIN o contraseña.
+//! - La pantalla solo se bloquea a mano (botón «Bloquear la estación»); no hay bloqueo por inactividad.
 //! - La regla vive aquí, no en la interfaz: la pantalla solo la refleja.
 
 pub mod credenciales;
@@ -16,7 +16,6 @@ use crate::auditoria::{self, Actor};
 use crate::error::{ErrorApp, Resultado};
 use crate::reloj::a_texto;
 
-pub const MINUTOS_INACTIVIDAD: i64 = 5;
 pub const MAX_INTENTOS_FALLIDOS: i64 = 5;
 pub const MINUTOS_BLOQUEO_INTENTOS: i64 = 15;
 
@@ -34,7 +33,6 @@ pub struct EstadoSesion {
     /// `sin_sesion` | `activa` | `bloqueada`
     pub estado: &'static str,
     pub usuario: Option<UsuarioSesion>,
-    pub minutos_inactividad: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,7 +81,6 @@ impl FilaStaff {
 struct SesionActiva {
     usuario: UsuarioSesion,
     bloqueada: bool,
-    ultima_actividad: DateTime<Utc>,
 }
 
 #[derive(Default)]
@@ -224,11 +221,10 @@ pub struct StaffConfirmado<'a> {
 impl GestorSesion {
     fn estado_actual(&self) -> EstadoSesion {
         match &self.activa {
-            None => EstadoSesion { estado: "sin_sesion", usuario: None, minutos_inactividad: MINUTOS_INACTIVIDAD },
+            None => EstadoSesion { estado: "sin_sesion", usuario: None },
             Some(s) => EstadoSesion {
                 estado: if s.bloqueada { "bloqueada" } else { "activa" },
                 usuario: Some(s.usuario.clone()),
-                minutos_inactividad: MINUTOS_INACTIVIDAD,
             },
         }
     }
@@ -251,19 +247,9 @@ impl GestorSesion {
         Ok(())
     }
 
-    /// Bloquea si ya pasaron 5 minutos desde la última actividad.
-    fn aplicar_inactividad(&mut self, conn: &Connection, ahora: DateTime<Utc>) -> Resultado<()> {
-        let vencida = matches!(&self.activa, Some(s) if !s.bloqueada
-            && ahora - s.ultima_actividad >= Duration::minutes(MINUTOS_INACTIVIDAD));
-        if vencida {
-            self.bloquear_con_motivo(conn, ahora, "inactividad")?;
-        }
-        Ok(())
-    }
-
     /// Exige una sesión abierta y desbloqueada. Lo usa todo comando protegido.
     pub fn exigir_activa(&mut self, conn: &Connection, ahora: DateTime<Utc>) -> Resultado<UsuarioSesion> {
-        self.aplicar_inactividad(conn, ahora)?;
+        let _ = (conn, ahora);
         match &self.activa {
             None => Err(error_sin_sesion()),
             Some(s) if s.bloqueada => {
@@ -274,23 +260,13 @@ impl GestorSesion {
     }
 
     pub fn estado(&mut self, conn: &Connection, ahora: DateTime<Utc>) -> Resultado<EstadoSesion> {
-        self.aplicar_inactividad(conn, ahora)?;
-        Ok(self.estado_actual())
-    }
-
-    /// La interfaz avisa que hubo teclado o ratón. Una sesión ya vencida no revive.
-    pub fn registrar_actividad(&mut self, conn: &Connection, ahora: DateTime<Utc>) -> Resultado<EstadoSesion> {
-        self.aplicar_inactividad(conn, ahora)?;
-        if let Some(s) = self.activa.as_mut() {
-            if !s.bloqueada {
-                s.ultima_actividad = ahora;
-            }
-        }
+        let _ = (conn, ahora);
         Ok(self.estado_actual())
     }
 
     fn abrir(&mut self, staff: &FilaStaff, ahora: DateTime<Utc>) -> EstadoSesion {
-        self.activa = Some(SesionActiva { usuario: staff.a_usuario(), bloqueada: false, ultima_actividad: ahora });
+        let _ = ahora;
+        self.activa = Some(SesionActiva { usuario: staff.a_usuario(), bloqueada: false });
         self.estado_actual()
     }
 
@@ -428,7 +404,6 @@ impl GestorSesion {
     }
 
     pub fn desbloquear(&mut self, conn: &Connection, ahora: DateTime<Utc>, cred: Credencial<'_>) -> Resultado<EstadoSesion> {
-        self.aplicar_inactividad(conn, ahora)?;
         let (id, correo) = match &self.activa {
             None => return Err(error_sin_sesion()),
             Some(s) if !s.bloqueada => return Ok(self.estado_actual()),
@@ -445,7 +420,6 @@ impl GestorSesion {
     }
 
     pub fn bloquear(&mut self, conn: &Connection, ahora: DateTime<Utc>) -> Resultado<EstadoSesion> {
-        self.aplicar_inactividad(conn, ahora)?;
         self.bloquear_con_motivo(conn, ahora, "manual")?;
         Ok(self.estado_actual())
     }
@@ -505,7 +479,6 @@ impl GestorSesion {
 
         if let Some(s) = self.activa.as_mut() {
             s.usuario.tiene_pin = true;
-            s.ultima_actividad = ahora;
         }
         Ok(self.estado_actual())
     }
@@ -663,30 +636,19 @@ mod pruebas {
     }
 
     #[test]
-    fn a_los_5_minutos_sin_actividad_se_bloquea() {
+    fn la_sesion_no_se_bloquea_sola_por_inactividad() {
         let (_dir, conn, r, mut g) = preparar();
         g.iniciar_con_password(&conn, r.ahora(), CORREO, PASSWORD).unwrap();
 
-        r.avanzar(Duration::seconds(4 * 60 + 59));
+        // Pasan horas sin tocar nada: sigue activa y se puede seguir operando.
+        r.avanzar(Duration::hours(8));
         assert_eq!(g.estado(&conn, r.ahora()).unwrap().estado, "activa");
+        assert_eq!(g.exigir_activa(&conn, r.ahora()).unwrap().correo, CORREO);
 
-        r.avanzar(Duration::seconds(1));
-        assert_eq!(g.estado(&conn, r.ahora()).unwrap().estado, "bloqueada");
+        // El bloqueo manual sí existe y se desbloquea con PIN o contraseña.
+        assert_eq!(g.bloquear(&conn, r.ahora()).unwrap().estado, "bloqueada");
         assert_eq!(g.exigir_activa(&conn, r.ahora()).unwrap_err().codigo, "SESION_BLOQUEADA");
-    }
-
-    #[test]
-    fn la_actividad_reinicia_la_cuenta_pero_no_revive_una_sesion_vencida() {
-        let (_dir, conn, r, mut g) = preparar();
-        g.iniciar_con_password(&conn, r.ahora(), CORREO, PASSWORD).unwrap();
-
-        r.avanzar(Duration::minutes(4));
-        assert_eq!(g.registrar_actividad(&conn, r.ahora()).unwrap().estado, "activa");
-        r.avanzar(Duration::minutes(4));
-        assert_eq!(g.estado(&conn, r.ahora()).unwrap().estado, "activa");
-
-        r.avanzar(Duration::minutes(6));
-        assert_eq!(g.registrar_actividad(&conn, r.ahora()).unwrap().estado, "bloqueada");
+        assert_eq!(g.desbloquear(&conn, r.ahora(), Credencial::Password(PASSWORD)).unwrap().estado, "activa");
     }
 
     #[test]
@@ -738,8 +700,7 @@ mod pruebas {
         let _ = g.iniciar_con_password(&conn, r.ahora(), CORREO, "ClaveMalaEscrita");
         g.iniciar_con_password(&conn, r.ahora(), CORREO, PASSWORD).unwrap();
         g.definir_pin(&conn, r.ahora(), PASSWORD, "4821").unwrap();
-        r.avanzar(Duration::minutes(5));
-        g.estado(&conn, r.ahora()).unwrap();
+        g.bloquear(&conn, r.ahora()).unwrap();
         g.desbloquear(&conn, r.ahora(), Credencial::Pin("4821")).unwrap();
         g.cerrar(&conn, r.ahora()).unwrap();
 
@@ -753,7 +714,7 @@ mod pruebas {
         for secreto in [PASSWORD, "ClaveMalaEscrita", "4821", "$argon2"] {
             assert!(!todo.contains(secreto), "la auditoría no debe contener {secreto}");
         }
-        assert!(todo.contains("inactividad"));
+        assert!(!todo.contains("inactividad"));
         assert_eq!(auditoria::primera_fila_alterada(&conn).unwrap(), None);
     }
 }

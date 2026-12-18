@@ -3,7 +3,6 @@ import { invocar } from './tauri';
 
 export const sesionService = {
   estado: () => invocar<EstadoSesion>('estado_sesion'),
-  registrarActividad: () => invocar<EstadoSesion>('registrar_actividad'),
   personalConPin: () => invocar<PersonaConPin[]>('personal_con_pin'),
   iniciarConPassword: (correo: string, password: string) =>
     invocar<EstadoSesion>('iniciar_sesion_password', { correo, password }),

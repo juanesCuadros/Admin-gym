@@ -87,7 +87,7 @@ fn codigo<T: std::fmt::Debug>(r: Resultado<T>) -> String {
 fn renovar_una_vigente_suma_desde_el_vencimiento_al_precio_vendido_y_entra_al_arqueo() {
     let (_d, conn) = base("2026-11-20", false);
     let yo = recepcion();
-    let t = abrir_turno(&conn, ahora(), &yo, 50_000, Confirmacion::Confirmada).unwrap();
+    let t = abrir_turno_prueba(&conn, ahora(), &yo, 50_000).unwrap();
 
     let op = opciones(&conn, "luis", fecha_negocio(ahora())).unwrap();
     let r = op.renovacion.as_ref().unwrap();
@@ -119,7 +119,7 @@ fn renovar_una_vigente_suma_desde_el_vencimiento_al_precio_vendido_y_entra_al_ar
 fn renovar_una_vencida_cuenta_desde_hoy_salvo_que_haya_entrado_en_gracia() {
     let (_d, conn) = base("2026-11-20", false);
     let yo = recepcion();
-    abrir_turno(&conn, ahora(), &yo, 0, Confirmacion::Confirmada).unwrap();
+    turno_del_dia(&conn, ahora(), &yo).unwrap();
     // Marta venció el 5 y no entró en la gracia (6 al 8): cuenta desde hoy, 12 de noviembre.
     let c = cobrar(&conn, ahora(), &yo, &renovar("marta", "Nequi")).unwrap();
     assert_eq!(c.fecha_vencimiento_nueva, "2026-12-12");
@@ -142,7 +142,7 @@ fn renovar_una_vencida_cuenta_desde_hoy_salvo_que_haya_entrado_en_gracia() {
 fn vender_crea_la_membresia_local_y_el_cliente_entra_de_una_vez() {
     let (_d, conn) = base("2026-11-20", false);
     let yo = recepcion();
-    let t = abrir_turno(&conn, ahora(), &yo, 0, Confirmacion::Confirmada).unwrap();
+    let t = turno_del_dia(&conn, ahora(), &yo).unwrap();
     let hoy = fecha_negocio(ahora());
     assert!(!evaluar_cliente(&conn, "carlos", hoy).unwrap().unwrap().abre);
 
@@ -174,7 +174,7 @@ fn vender_crea_la_membresia_local_y_el_cliente_entra_de_una_vez() {
 fn la_descarga_no_deshace_lo_que_aun_no_subio_y_despues_manda_el_servidor() {
     let (_d, conn) = base("2026-11-20", false);
     let yo = recepcion();
-    abrir_turno(&conn, ahora(), &yo, 0, Confirmacion::Confirmada).unwrap();
+    turno_del_dia(&conn, ahora(), &yo).unwrap();
     let r = cobrar(&conn, ahora(), &yo, &renovar("luis", "Efectivo")).unwrap();
     let v = cobrar(&conn, ahora(), &yo, &vender("carlos", "mes")).unwrap();
 
@@ -198,12 +198,12 @@ fn la_descarga_no_deshace_lo_que_aun_no_subio_y_despues_manda_el_servidor() {
 fn descuento_y_pago_mixto_siguen_las_reglas_de_la_caja() {
     let (_d, conn) = base("2026-11-20", false);
     let yo = recepcion();
-    let t = abrir_turno(&conn, ahora(), &yo, 0, Confirmacion::Confirmada).unwrap();
+    let t = turno_del_dia(&conn, ahora(), &yo).unwrap();
     let con_descuento = NuevoCobroMembresia { precio_cobrado: Some(60000), motivo_descuento: Some("Cliente antiguo".into()), ..renovar("luis", "Efectivo") };
     assert_eq!(codigo(cobrar(&conn, ahora(), &yo, &con_descuento)), "SIN_PERMISO_DESCUENTO");
 
     let (_d2, conn2) = base("2026-11-20", true);
-    abrir_turno(&conn2, ahora(), &yo, 0, Confirmacion::Confirmada).unwrap();
+    turno_del_dia(&conn2, ahora(), &yo).unwrap();
     // 70.000 → 50.000 es 28,6 %: supera el tope de 20 %.
     let mucho = NuevoCobroMembresia { precio_cobrado: Some(50000), ..con_descuento.clone() };
     assert_eq!(codigo(cobrar(&conn2, ahora(), &yo, &mucho)), "DESCUENTO_SUPERA_TOPE");
@@ -225,7 +225,10 @@ fn descuento_y_pago_mixto_siguen_las_reglas_de_la_caja() {
 }
 
 #[test]
-fn sin_turno_abierto_no_se_cobra() {
+fn sin_permiso_de_caja_no_se_cobra_ni_se_abre_el_turno() {
     let (_d, conn) = base("2026-11-20", false);
-    assert_eq!(codigo(cobrar(&conn, ahora(), &recepcion(), &renovar("luis", "Efectivo"))), "NO_HAY_TURNO_ABIERTO");
+    // Sin permiso de caja: no cobra ni deja turno abierto en la estación.
+    conn.execute("UPDATE permisos_rol SET puede_crear = 0 WHERE submodulo = 'caja'", []).unwrap();
+    assert_eq!(codigo(cobrar(&conn, ahora(), &recepcion(), &renovar("luis", "Efectivo"))), "PERMISO_DENEGADO");
+    assert!(turno_abierto(&conn).unwrap().is_none());
 }

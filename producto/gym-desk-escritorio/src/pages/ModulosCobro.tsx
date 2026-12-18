@@ -6,9 +6,8 @@ import { ingresoService } from '../api/ingreso.service';
 import { MensajeError } from '../components/Piezas';
 import { ReciboModal, reciboDeMembresia, reciboDeVenta, type DatosRecibo } from '../components/Recibo';
 import { useSesion } from '../contexts/SesionContext';
-import type { EstadoEstacion } from '../types/estacion.types';
 import type { ClienteEvaluado } from '../types/ingreso.types';
-import { CajaCerradaAviso, Mostrador, useCaja } from './CajaPanel';
+import { CajaSinTurno, Mostrador, useCaja } from './CajaPanel';
 import { MembresiasCaja } from './MembresiasCaja';
 
 const fecha = (dia: string) => formatFecha(`${dia}T12:00:00-05:00`);
@@ -18,13 +17,12 @@ const nada = () => undefined;
 
 /**
  * Membresías: a la izquierda los clientes por cobrar (vencidos, en gracia, por vencer y sin plan); a la derecha
- * el cobro: renovar o vender un plan. Con o sin red. Exige la caja abierta.
+ * el cobro: renovar o vender un plan. Con o sin red. Exige la caja de hoy.
  */
 export const MembresiasPage: React.FC<{
-  estacion: EstadoEstacion;
   clienteInicial: string | null;
   onClienteUsado: () => void;
-}> = ({ estacion, clienteInicial, onClienteUsado }) => {
+}> = ({ clienteInicial, onClienteUsado }) => {
   const { showToast } = useToast();
   const { estado, errorCarga, cargar } = useCaja();
   const [porCobrar, setPorCobrar] = useState<ClienteEvaluado[]>([]);
@@ -49,7 +47,7 @@ export const MembresiasPage: React.FC<{
 
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220 }} />;
-  if (!estado.turno) return <CajaCerradaAviso estado={estado} enLinea={estacion.en_linea} onAbierta={() => void cargar()} para="cobrar membresías" />;
+  if (!estado.turno) return <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />;
 
   return (
     <div className="gd-modulo">
@@ -96,9 +94,8 @@ export const MembresiasPage: React.FC<{
   );
 };
 
-/** Ventas: punto de venta de productos y pases. Exige la caja abierta. */
-export const VentasPage: React.FC<{ estacion: EstadoEstacion; clienteInicial: string | null; onClienteUsado: () => void }> = ({
-  estacion,
+/** Ventas: punto de venta de productos y pases. Exige la caja de hoy. */
+export const VentasPage: React.FC<{ clienteInicial: string | null; onClienteUsado: () => void }> = ({
   clienteInicial,
   onClienteUsado,
 }) => {
@@ -115,7 +112,7 @@ export const VentasPage: React.FC<{ estacion: EstadoEstacion; clienteInicial: st
 
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220 }} />;
-  if (!estado.turno) return <CajaCerradaAviso estado={estado} enLinea={estacion.en_linea} onAbierta={() => void cargar()} para="vender" />;
+  if (!estado.turno) return <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />;
   return (
     <div className="gd-modulo">
       <Mostrador

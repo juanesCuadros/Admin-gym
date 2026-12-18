@@ -38,8 +38,10 @@ MAX_MONTO = 100_000_000  # 100 millones de pesos: más que eso en un solo movimi
 # ---------------------------------------------------------------------------
 class _PayloadAbrir(BaseModel):
     base_inicial: int = Field(..., ge=0, le=MAX_MONTO)
-    # La estación abrió sin poder confirmar con el servidor que no hubiera otro turno abierto.
+    # Se conserva por compatibilidad con estaciones anteriores; el turno automático diario no lo usa.
     sin_confirmar: bool = False
+    # Auto-turno diario de la estación: no es una apertura manual y no compite con la web ni con otra estación.
+    automatico: bool = False
 
 
 class _Medio(BaseModel):
@@ -84,6 +86,8 @@ class _PayloadCerrar(BaseModel):
     # Lo que la estación calculó, para comparar peso por peso con el servidor.
     total_esperado_efectivo: int
     nota: Optional[str] = Field(None, max_length=500)
+    # Cierre automático del día de la estación (sin arqueo: se da por bueno el efectivo esperado).
+    automatico: bool = False
 
 
 def _leer(modelo, ctx: Contexto, que: str):
@@ -219,8 +223,35 @@ async def turno_abrir(ctx: Contexto) -> Efecto:
         {"e": ctx.estacion.id, "id": ctx.op.id},
     )
     if res.first():
-        # La estación solo tiene un turno abierto a la vez: otro abierto aquí es un error de la estación.
-        raise OperacionInvalida("TURNO_YA_ABIERTO_EN_ESTACION", "Esta estación ya tiene otro turno abierto en el servidor.")
+        if not datos.automatico:
+            # La estación solo tiene un turno abierto a la vez: otro abierto aquí es un error de la estación.
+            raise OperacionInvalida("TURNO_YA_ABIERTO_EN_ESTACION", "Esta estación ya tiene otro turno abierto en el servidor.")
+        # Auto-turno diario: si quedó abierto en el servidor un turno anterior de esta misma estación (por ejemplo,
+        # la estación se reinstaló o perdió su base), se cierra solo con el efectivo esperado y se sigue.
+        anteriores = await ctx.session.execute(
+            text("""SELECT t.*, s.nombre AS staff_nombre
+                    FROM platform.turnos_caja t JOIN platform.staff s ON s.id = t.staff_id
+                    WHERE t.estacion_id = :e AND t.estado = 'abierto' AND t.id <> :id FOR UPDATE OF t"""),
+            {"e": ctx.estacion.id, "id": ctx.op.id},
+        )
+        for fila in anteriores.mappings().all():
+            anterior = dict(fila)
+            resumen_ant = await CajaService._calcular_acumulados_turno(ctx.session, anterior)
+            esperado_ant = int(resumen_ant.total_esperado_efectivo)
+            await ctx.session.execute(
+                text("""UPDATE platform.turnos_caja
+                        SET estado = 'cerrado', cerrado_en = :momento, cerrado_por = :staff, efectivo_contado = :esperado,
+                            diferencia = 0, nota_cierre = 'Cierre automático al reabrir la caja de la estación'
+                        WHERE id = :t AND estado = 'abierto'"""),
+                {"momento": max(momento, anterior["abierto_en"]), "staff": staff["id"], "esperado": Decimal(esperado_ant),
+                 "t": anterior["id"]},
+            )
+            await AuditService.registrar(
+                session=ctx.session, gimnasio_id=gym_id, actor_id=staff["id"], actor_nombre=staff["nombre"],
+                accion="CERRAR_TURNO_CAJA", entidad="turnos_caja", entidad_id=str(anterior["id"]),
+                detalle={"total_esperado_efectivo": esperado_ant, "efectivo_contado": esperado_ant, "diferencia": 0,
+                         "automatico": True, "estacion": ctx.estacion.nombre, "operacion_id": str(ctx.op.id)},
+            )
 
     # Otro turno del gimnasio abierto al mismo tiempo (ahora o mientras la estación estuvo sin red).
     res = await ctx.session.execute(
@@ -249,11 +280,13 @@ async def turno_abrir(ctx: Contexto) -> Efecto:
         session=ctx.session, gimnasio_id=gym_id, actor_id=staff["id"], actor_nombre=staff["nombre"],
         accion="ABRIR_TURNO_CAJA", entidad="turnos_caja", entidad_id=str(ctx.op.id),
         detalle={"base_inicial": datos.base_inicial, "estacion": ctx.estacion.nombre, "abierto_en": momento.isoformat(),
-                 "sin_confirmar": datos.sin_confirmar, "operacion_id": str(ctx.op.id)},
+                 "sin_confirmar": datos.sin_confirmar, "automatico": datos.automatico, "operacion_id": str(ctx.op.id)},
     )
 
     simultaneo = None
-    if otros:
+    # El auto-turno diario de la estación convive con lo que tenga abierto la web o el propio gimnasio:
+    # no es un conflicto que el Jefe deba revisar, es cómo funciona la caja de la estación.
+    if otros and not datos.automatico:
         donde = lambda o: f"la estación {o['estacion_nombre']}" if o["estacion_nombre"] else "la web"  # noqa: E731
         simultaneo = Revision(
             entidad="turnos_caja", entidad_id=str(ctx.op.id), motivo_codigo="TURNO_SIMULTANEO",
@@ -538,7 +571,8 @@ async def turno_cerrar(ctx: Contexto) -> Efecto:
         await AuditService.registrar(
             session=ctx.session, gimnasio_id=gym_id, actor_id=staff["id"], actor_nombre=staff["nombre"],
             accion="CIERRE_TURNO_ESTACION_TARDIO", entidad="turnos_caja", entidad_id=str(turno["id"]),
-            detalle={"efectivo_contado": datos.efectivo_contado, "estacion": ctx.estacion.nombre, "operacion_id": str(ctx.op.id)},
+            detalle={"efectivo_contado": datos.efectivo_contado, "estacion": ctx.estacion.nombre,
+                     "automatico": datos.automatico, "operacion_id": str(ctx.op.id)},
         )
         return Efecto(respuesta={"turno_id": str(turno["id"]), "estado": "ya_cerrado", "total_esperado_efectivo": esperado}, revision=revision)
 
@@ -557,7 +591,8 @@ async def turno_cerrar(ctx: Contexto) -> Efecto:
         session=ctx.session, gimnasio_id=gym_id, actor_id=staff["id"], actor_nombre=staff["nombre"],
         accion="CERRAR_TURNO_CAJA", entidad="turnos_caja", entidad_id=str(turno["id"]),
         detalle={"total_esperado_efectivo": esperado, "efectivo_contado": datos.efectivo_contado, "diferencia": diferencia,
-                 "descuadre": diferencia != 0, "estacion": ctx.estacion.nombre, "operacion_id": str(ctx.op.id)},
+                 "descuadre": diferencia != 0, "estacion": ctx.estacion.nombre, "automatico": datos.automatico,
+                 "operacion_id": str(ctx.op.id)},
     )
     no_coincide = None
     if esperado != datos.total_esperado_efectivo:

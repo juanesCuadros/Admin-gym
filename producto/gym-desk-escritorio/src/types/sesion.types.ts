@@ -11,7 +11,6 @@ export interface UsuarioSesion {
 export interface EstadoSesion {
   estado: 'sin_sesion' | 'activa' | 'bloqueada';
   usuario: UsuarioSesion | null;
-  minutos_inactividad: number;
 }
 
 export interface PersonaConPin {

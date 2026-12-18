@@ -8,8 +8,6 @@ export interface TurnoLocal {
   abierto_en: string;
   /** AAAA-MM-DD, día de Bogotá en que se abrió. */
   fecha_negocio: string;
-  /** Se abrió sin red: no se pudo confirmar que no hubiera otro turno abierto en el gimnasio. */
-  sin_confirmar: boolean;
   estado: 'abierto' | 'cerrado';
   cerrado_en: string | null;
   cerrado_por_nombre: string | null;
@@ -247,8 +245,6 @@ export interface CierreDiario {
   fecha: string;
   turnos: ResumenTurno[];
   totales: TotalesCaja;
-  efectivo_contado: number;
-  diferencia: number;
   turnos_abiertos: number;
   sin_subir: number;
 }

@@ -8,8 +8,6 @@ import { aErrorGymDesk } from '../api/tauri';
 import { MensajeError } from '../components/Piezas';
 import type { CierreDiario } from '../types/caja.types';
 
-const conSigno = (n: number) => (n === 0 ? formatCOP(0) : `${n < 0 ? '−' : '+'}${formatCOP(Math.abs(n))}`);
-
 /**
  * Cierre diario de esta estación (A3): el resumen de los turnos que se abrieron ese día, con lo que hay en la
  * estación aunque no haya red. El cuadre mensual está en CuadreMensualPanel.
@@ -65,31 +63,20 @@ export const CierreDiarioPanel: React.FC = () => {
               <div><dt>Egresos</dt><dd>−{formatCOP(t.egresos_efectivo)}</dd></div>
               <div className="gd-caja-esperado"><dt>Efectivo esperado</dt><dd>{formatCOP(t.total_esperado_efectivo)}</dd></div>
             </dl>
-            <div className="gd-cierre-columnas">
-              <div>
-                <h3 className="gd-titulo" style={{ fontSize: '0.95rem' }}>Por medio de pago</h3>
-                <dl className="gd-conteos">
-                  {t.por_metodo.length === 0 && <div><dt>Sin ventas</dt><dd>{formatCOP(0)}</dd></div>}
-                  {t.por_metodo.map((p) => (
-                    <div key={`${p.metodo}-${p.tipo_medio}`}><dt>{p.metodo}</dt><dd>{formatCOP(p.monto)}</dd></div>
-                  ))}
-                  <div><dt>Ventas</dt><dd>{t.num_ventas}</dd></div>
-                  <div><dt>Membresías</dt><dd>{t.num_membresias}</dd></div>
-                  <div><dt>Egresos</dt><dd>{t.num_egresos}</dd></div>
-                </dl>
-              </div>
-              <div>
-                <h3 className="gd-titulo" style={{ fontSize: '0.95rem' }}>Arqueo</h3>
-                <dl className="gd-conteos">
-                  <div><dt>Efectivo contado (turnos cerrados)</dt><dd>{formatCOP(cierre.efectivo_contado)}</dd></div>
-                  <div><dt>Diferencia</dt><dd style={{ color: cierre.diferencia === 0 ? 'var(--success)' : 'var(--danger)' }}>{conSigno(cierre.diferencia)}</dd></div>
-                  <div><dt>Turnos abiertos</dt><dd>{cierre.turnos_abiertos}</dd></div>
-                </dl>
-              </div>
-            </div>
-            <table className="gd-tabla" style={{ marginTop: 8 }}>
+            <h3 className="gd-titulo" style={{ fontSize: '0.95rem', marginTop: 16 }}>Por medio de pago</h3>
+            <dl className="gd-conteos">
+              {t.por_metodo.length === 0 && <div><dt>Sin ventas</dt><dd>{formatCOP(0)}</dd></div>}
+              {t.por_metodo.map((p) => (
+                <div key={`${p.metodo}-${p.tipo_medio}`}><dt>{p.metodo}</dt><dd>{formatCOP(p.monto)}</dd></div>
+              ))}
+              <div><dt>Ventas</dt><dd>{t.num_ventas}</dd></div>
+              <div><dt>Membresías</dt><dd>{t.num_membresias}</dd></div>
+              <div><dt>Egresos</dt><dd>{t.num_egresos}</dd></div>
+              <div><dt>Turnos abiertos</dt><dd>{cierre.turnos_abiertos}</dd></div>
+            </dl>
+            <table className="gd-tabla" style={{ marginTop: 16 }}>
               <thead>
-                <tr><th>Turno</th><th>Abrió</th><th style={{ textAlign: 'right' }}>Esperado</th><th style={{ textAlign: 'right' }}>Contado</th><th style={{ textAlign: 'right' }}>Diferencia</th><th>Estado</th></tr>
+                <tr><th>Turno</th><th>Abrió</th><th style={{ textAlign: 'right' }}>Esperado</th><th>Estado</th></tr>
               </thead>
               <tbody>
                 {cierre.turnos.map((r) => (
@@ -97,11 +84,8 @@ export const CierreDiarioPanel: React.FC = () => {
                     <td>{formatHora(r.turno.abierto_en)}{r.turno.cerrado_en ? ` – ${formatHora(r.turno.cerrado_en)}` : ''}</td>
                     <td>{r.turno.abierto_por_nombre ?? '—'}</td>
                     <td style={{ textAlign: 'right' }}>{formatCOP(r.totales.total_esperado_efectivo)}</td>
-                    <td style={{ textAlign: 'right' }}>{r.turno.efectivo_contado !== null ? formatCOP(r.turno.efectivo_contado) : '—'}</td>
-                    <td style={{ textAlign: 'right' }}>{r.turno.diferencia !== null ? conSigno(r.turno.diferencia) : '—'}</td>
                     <td>
                       <Badge variant={r.turno.estado === 'abierto' ? 'info' : 'neutral'}>{r.turno.estado === 'abierto' ? 'Abierto' : 'Cerrado'}</Badge>
-                      {r.turno.sin_confirmar && <Badge variant="warning" style={{ marginLeft: 6 }}>Abierto sin red</Badge>}
                     </td>
                   </tr>
                 ))}

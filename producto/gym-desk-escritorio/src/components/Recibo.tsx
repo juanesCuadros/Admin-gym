@@ -177,7 +177,7 @@ export const ReciboModal: React.FC<{ recibo: DatosRecibo | null; gimnasio: strin
         </>
       }
     >
-      <div className="gd-recibo-ok"><CheckCircle2 size={20} /> Quedó registrado en la caja del turno.</div>
+      <div className="gd-recibo-ok"><CheckCircle2 size={20} /> Quedó registrado en la caja de hoy.</div>
       {recibo && <Papel r={recibo} gimnasio={gimnasio} atendio={atendio} factura={factura} />}
     </Modal>
     {recibo && createPortal(<div id="gd-recibo-imprimir"><Papel r={recibo} gimnasio={gimnasio} atendio={atendio} factura={factura} /></div>, document.body)}

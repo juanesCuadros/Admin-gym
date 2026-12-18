@@ -50,7 +50,7 @@ const MODULOS: { id: Modulo; etiqueta: string; tecla: string; icono: React.React
   { id: 'clientes', etiqueta: 'Clientes', tecla: 'F2', icono: <Users size={18} />, descripcion: 'Buscar, registrar y ver la ficha' },
   { id: 'membresias', etiqueta: 'Membresías', tecla: 'F3', icono: <CalendarPlus size={18} />, descripcion: 'Renovar o vender un plan' },
   { id: 'ventas', etiqueta: 'Ventas', tecla: 'F4', icono: <ShoppingCart size={18} />, descripcion: 'Productos y pases' },
-  { id: 'caja', etiqueta: 'Caja', tecla: 'F5', icono: <Wallet size={18} />, descripcion: 'Turno, egresos y cierre' },
+  { id: 'caja', etiqueta: 'Caja', tecla: 'F5', icono: <Wallet size={18} />, descripcion: 'Cobros del día, egresos y cierre' },
 ];
 const TECLAS: Record<string, Modulo> = { Home: 'inicio', F1: 'ingreso', F2: 'clientes', F3: 'membresias', F4: 'ventas', F5: 'caja' };
 
@@ -59,7 +59,7 @@ const TECLAS: Record<string, Modulo> = { Home: 'inicio', F1: 'ingreso', F2: 'cli
  * y abajo la conexión, la persona, el equipo, el PIN y el bloqueo.
  */
 export const InicioPage: React.FC<{ usuario: UsuarioSesion }> = ({ usuario }) => {
-  const { estacion, sesion, bloquear, cerrar, definirPin } = useSesion();
+  const { estacion, bloquear, cerrar, definirPin } = useSesion();
   const { showToast } = useToast();
   const accion = useEnvio();
   const formPin = useEnvio();
@@ -130,7 +130,18 @@ export const InicioPage: React.FC<{ usuario: UsuarioSesion }> = ({ usuario }) =>
   };
 
   const actual = MODULOS.find((m) => m.id === vista);
-  const titulo = actual?.etiqueta ?? (vista === 'pin' ? 'Mi PIN' : vista === 'equipo' ? 'Configuración del equipo' : 'Pendientes de sincronizar');
+  const esInicio = vista === 'inicio';
+  const nombrePila = usuario.nombre.split(' ')[0];
+  const horaBogota = Number(
+    new Date().toLocaleTimeString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Bogota' }).slice(0, 2),
+  );
+  const saludo = horaBogota < 12 ? 'Buenos días' : horaBogota < 19 ? 'Buenas tardes' : 'Buenas noches';
+  const fechaHoy = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' });
+  // El inicio se ve igual que el de la web: saludo y fecha en el encabezado de la página.
+  const titulo = esInicio
+    ? `${saludo}${nombrePila ? `, ${nombrePila}` : ''}`
+    : actual?.etiqueta ?? (vista === 'pin' ? 'Mi PIN' : vista === 'equipo' ? 'Configuración del equipo' : 'Pendientes de sincronizar');
+  const subtitulo = esInicio ? fechaHoy.charAt(0).toUpperCase() + fechaHoy.slice(1) : actual?.descripcion;
 
   return (
     <div className="app-layout gd-app-escritorio">
@@ -183,11 +194,11 @@ export const InicioPage: React.FC<{ usuario: UsuarioSesion }> = ({ usuario }) =>
         <div className="page-header">
           <div>
             <h1 className="page-title">{titulo}</h1>
-            {actual && <p className="page-subtitle">{actual.descripcion}</p>}
+            {subtitulo && <p className="page-subtitle">{subtitulo}</p>}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             {vista === 'ingreso' && <BotonAbrirPuerta />}
-            {vista === 'clientes' && (
+            {(esInicio || vista === 'clientes') && (
               <Button leftIcon={<UserPlus size={16} />} onClick={() => { irA('clientes'); setAtajoNuevo((n) => n + 1); }}>
                 Nuevo cliente <kbd>F6</kbd>
               </Button>
@@ -202,13 +213,13 @@ export const InicioPage: React.FC<{ usuario: UsuarioSesion }> = ({ usuario }) =>
           {accion.error && <MensajeError>{accion.error}</MensajeError>}
           {vista === 'pendientes' && estacion && <PendientesPanel estacion={estacion} onCerrar={() => setVista(modulo)} />}
           {vista === 'inicio' && estacion && (
-            <InicioModulo estacion={estacion} nombreUsuario={usuario.nombre} irA={irA} nuevoCliente={() => { irA('clientes'); setAtajoNuevo((n) => n + 1); }} />
+            <InicioModulo estacion={estacion} irA={irA} nuevoCliente={() => { irA('clientes'); setAtajoNuevo((n) => n + 1); }} />
           )}
           {vista === 'ingreso' && estacion && <ControlIngresoPanel estacion={estacion} onCobrar={cobrar} />}
           {vista === 'clientes' && estacion && <ClientesPage estacion={estacion} onCobrar={cobrar} onVender={vender} atajoNuevo={atajoNuevo} onAtajoUsado={atajoUsado} />}
-          {vista === 'membresias' && estacion && <MembresiasPage estacion={estacion} clienteInicial={clienteMembresia} onClienteUsado={limpiarMembresia} />}
-          {vista === 'ventas' && estacion && <VentasPage estacion={estacion} clienteInicial={clienteVenta} onClienteUsado={limpiarVenta} />}
-          {vista === 'caja' && estacion && <CajaPanel enLinea={estacion.en_linea} />}
+          {vista === 'membresias' && estacion && <MembresiasPage clienteInicial={clienteMembresia} onClienteUsado={limpiarMembresia} />}
+          {vista === 'ventas' && estacion && <VentasPage clienteInicial={clienteVenta} onClienteUsado={limpiarVenta} />}
+          {vista === 'caja' && estacion && <CajaPanel />}
           {vista === 'equipo' && (
             <div className="gd-config-grid">
               {huella ? <ConfigLector huella={huella} onCambio={recargarHuella} /> : <div className="skeleton" style={{ height: 160 }} />}
@@ -239,7 +250,7 @@ export const InicioPage: React.FC<{ usuario: UsuarioSesion }> = ({ usuario }) =>
             </h2>
             <p className="gd-subtitulo">
               El PIN es de 4 números y solo sirve en esta estación. Con él entras y desbloqueas sin escribir la contraseña. La
-              estación se bloquea sola a los {sesion?.minutos_inactividad ?? 5} minutos sin uso.
+              estación no se bloquea sola: usa «Bloquear la estación» cuando te ausentes.
             </p>
             <form onSubmit={alGuardarPin} noValidate>
               <Input label="Tu contraseña actual" type="password" autoComplete="current-password" value={passwordActual} onChange={(e) => setPasswordActual(e.target.value)} disabled={formPin.enviando} />

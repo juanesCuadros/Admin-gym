@@ -155,10 +155,6 @@ fn turno_por_id(conn: &Connection, id: &str) -> Resultado<TurnoLocal> {
         .ok_or_else(|| error("TURNO_NO_ENCONTRADO", "Ese turno de caja no existe en esta estación."))
 }
 
-fn exigir_turno_abierto(conn: &Connection) -> Resultado<TurnoLocal> {
-    turno_abierto(conn)?.ok_or_else(|| error("NO_HAY_TURNO_ABIERTO", "Abre la caja antes de cobrar o registrar egresos."))
-}
-
 /// Totales de un turno, igual que los calcula el servidor.
 pub fn totales(conn: &Connection, turno_id: &str) -> Resultado<Totales> {
     let base: i64 = conn.query_row("SELECT base_inicial FROM caja_turnos WHERE id = ?1", [turno_id], |f| f.get(0))?;
@@ -221,15 +217,6 @@ pub fn resumen(conn: &Connection, turno_id: &str) -> Resultado<ResumenTurno> {
     Ok(ResumenTurno { turno: turno_por_id(conn, turno_id)?, totales: totales(conn, turno_id)? })
 }
 
-/// Cómo quedó la regla de turno único al abrir (A1).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Confirmacion {
-    /// Con red: el servidor confirmó que no había otro turno abierto en el gimnasio.
-    Confirmada,
-    /// Sin red: no se pudo confirmar. Se abre igual y se avisa.
-    SinRed,
-}
-
 fn monto_valido(valor: i64, campo: &str) -> Resultado<()> {
     if (0..=MAX_MONTO).contains(&valor) {
         Ok(())
@@ -238,76 +225,33 @@ fn monto_valido(valor: i64, campo: &str) -> Resultado<()> {
     }
 }
 
-pub fn abrir_turno(
+/// Cierra solo el turno del día anterior: no se cuenta efectivo, se da por bueno lo esperado
+/// (diferencia en cero). Deja la operación en la cola para que el servidor cierre el mismo turno.
+fn cerrar_turno_automatico(
     conn: &Connection,
     ahora: DateTime<Utc>,
     usuario: &UsuarioSesion,
-    base_inicial: i64,
-    confirmacion: Confirmacion,
-) -> Resultado<ResumenTurno> {
-    exigir_permiso_caja(conn, usuario)?;
-    monto_valido(base_inicial, "la base inicial")?;
-    if turno_abierto(conn)?.is_some() {
-        return Err(error("TURNO_YA_ABIERTO", "Ya hay un turno de caja abierto en esta estación."));
-    }
-    let sin_confirmar = confirmacion == Confirmacion::SinRed;
-    let ts = a_texto(ahora);
-    let tx = conn.unchecked_transaction()?;
-    let id = outbox::encolar(
-        &tx,
-        ahora,
-        "turno_abrir",
-        Some(&usuario.id),
-        &[],
-        &json!({ "base_inicial": base_inicial, "sin_confirmar": sin_confirmar }),
-    )?;
-    tx.execute(
-        "INSERT INTO caja_turnos (id, staff_id, base_inicial, abierto_en, fecha_negocio, sin_confirmar) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![id, usuario.id, base_inicial, ts, fecha_negocio(ahora).to_string(), sin_confirmar],
-    )?;
-    auditoria::registrar(
-        &tx,
-        ahora,
-        Actor::persona(&usuario.id, &usuario.nombre),
-        "ABRIR_TURNO_CAJA",
-        "caja_turnos",
-        Some(&id),
-        &json!({ "base_inicial": base_inicial, "sin_confirmar": sin_confirmar }),
-    )?;
-    tx.commit()?;
-    resumen(conn, &id)
-}
-
-pub fn cerrar_turno(
-    conn: &Connection,
-    ahora: DateTime<Utc>,
-    usuario: &UsuarioSesion,
-    efectivo_contado: i64,
-    nota: Option<&str>,
-) -> Resultado<ResumenTurno> {
-    exigir_permiso_caja(conn, usuario)?;
-    monto_valido(efectivo_contado, "el efectivo contado")?;
-    let turno = exigir_turno_abierto(conn)?;
-    let nota = nota.map(str::trim).filter(|n| !n.is_empty());
-    if nota.is_some_and(|n| n.chars().count() > 500) {
-        return Err(error("NOTA_MUY_LARGA", "La nota no puede pasar de 500 letras."));
-    }
+    turno: &TurnoLocal,
+) -> Resultado<String> {
     let esperado = totales(conn, &turno.id)?.total_esperado_efectivo;
-    let diferencia = efectivo_contado - esperado;
+    let nota = "Cierre automático del día";
     let tx = conn.unchecked_transaction()?;
-    outbox::encolar(
+    let op_id = outbox::encolar(
         &tx,
         ahora,
         "turno_cerrar",
         Some(&usuario.id),
         std::slice::from_ref(&turno.id),
-        &json!({ "turno_id": turno.id, "efectivo_contado": efectivo_contado, "total_esperado_efectivo": esperado, "nota": nota }),
+        &json!({
+            "turno_id": turno.id, "efectivo_contado": esperado, "total_esperado_efectivo": esperado,
+            "nota": nota, "automatico": true
+        }),
     )?;
     tx.execute(
         "UPDATE caja_turnos SET estado = 'cerrado', cerrado_en = ?1, cerrado_por = ?2, efectivo_contado = ?3,
-           total_esperado_efectivo = ?4, diferencia = ?5, nota_cierre = ?6
-         WHERE id = ?7 AND estado = 'abierto'",
-        params![a_texto(ahora), usuario.id, efectivo_contado, esperado, diferencia, nota, turno.id],
+           total_esperado_efectivo = ?4, diferencia = 0, nota_cierre = ?5
+         WHERE id = ?6 AND estado = 'abierto'",
+        params![a_texto(ahora), usuario.id, esperado, esperado, nota, turno.id],
     )?;
     auditoria::registrar(
         &tx,
@@ -316,10 +260,103 @@ pub fn cerrar_turno(
         "CERRAR_TURNO_CAJA",
         "caja_turnos",
         Some(&turno.id),
-        &json!({ "total_esperado_efectivo": esperado, "efectivo_contado": efectivo_contado, "diferencia": diferencia }),
+        &json!({ "total_esperado_efectivo": esperado, "efectivo_contado": esperado, "diferencia": 0, "automatico": true }),
     )?;
     tx.commit()?;
-    resumen(conn, &turno.id)
+    Ok(op_id)
+}
+
+fn abrir_turno_automatico(
+    conn: &Connection,
+    ahora: DateTime<Utc>,
+    usuario: &UsuarioSesion,
+    depende_de: &[String],
+) -> Resultado<ResumenTurno> {
+    let ts = a_texto(ahora);
+    let tx = conn.unchecked_transaction()?;
+    let id = outbox::encolar(
+        &tx,
+        ahora,
+        "turno_abrir",
+        Some(&usuario.id),
+        depende_de,
+        &json!({ "base_inicial": 0, "sin_confirmar": false, "automatico": true }),
+    )?;
+    tx.execute(
+        "INSERT INTO caja_turnos (id, staff_id, base_inicial, abierto_en, fecha_negocio, sin_confirmar) VALUES (?1, ?2, 0, ?3, ?4, 0)",
+        params![id, usuario.id, ts, fecha_negocio(ahora).to_string()],
+    )?;
+    auditoria::registrar(
+        &tx,
+        ahora,
+        Actor::persona(&usuario.id, &usuario.nombre),
+        "ABRIR_TURNO_CAJA",
+        "caja_turnos",
+        Some(&id),
+        &json!({ "base_inicial": 0, "automatico": true }),
+    )?;
+    tx.commit()?;
+    resumen(conn, &id)
+}
+
+/// Cierra el turno abierto si quedó de un día anterior (sin abrir el de hoy). Devuelve si cerró alguno.
+pub fn cerrar_turnos_vencidos(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion) -> Resultado<bool> {
+    exigir_permiso_caja(conn, usuario)?;
+    let hoy = fecha_negocio(ahora).to_string();
+    match turno_abierto(conn)? {
+        Some(t) if t.fecha_negocio != hoy => {
+            cerrar_turno_automatico(conn, ahora, usuario, &t)?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// Turno del día (auto-turno diario, sin arqueo): lo abre solo la primera vez que se usa la caja en el
+/// día, con base 0; al cambiar el día de Bogotá cierra el anterior sin contar efectivo y abre el nuevo.
+/// Todo se guarda en la base local y en la cola, con red o sin ella.
+pub fn turno_del_dia(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion) -> Resultado<ResumenTurno> {
+    exigir_permiso_caja(conn, usuario)?;
+    let hoy = fecha_negocio(ahora).to_string();
+    let mut depende_de: Vec<String> = Vec::new();
+    if let Some(abierto) = turno_abierto(conn)? {
+        if abierto.fecha_negocio == hoy {
+            return resumen(conn, &abierto.id);
+        }
+        depende_de.push(cerrar_turno_automatico(conn, ahora, usuario, &abierto)?);
+    }
+    abrir_turno_automatico(conn, ahora, usuario, &depende_de)
+}
+
+/// Turno abierto de hoy; se abre solo si no existe (auto-turno diario).
+fn exigir_turno_abierto(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion) -> Resultado<TurnoLocal> {
+    Ok(turno_del_dia(conn, ahora, usuario)?.turno)
+}
+
+/// Solo para pruebas: abre un turno con base inicial a mano (el producto ya no lo permite).
+#[cfg(test)]
+pub fn abrir_turno_prueba(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, base_inicial: i64) -> Resultado<ResumenTurno> {
+    exigir_permiso_caja(conn, usuario)?;
+    monto_valido(base_inicial, "la base inicial")?;
+    if turno_abierto(conn)?.is_some() {
+        return Err(error("TURNO_YA_ABIERTO", "Ya hay un turno de caja abierto en esta estación."));
+    }
+    let ts = a_texto(ahora);
+    let tx = conn.unchecked_transaction()?;
+    let id = outbox::encolar(
+        &tx,
+        ahora,
+        "turno_abrir",
+        Some(&usuario.id),
+        &[],
+        &json!({ "base_inicial": base_inicial, "sin_confirmar": false, "automatico": false }),
+    )?;
+    tx.execute(
+        "INSERT INTO caja_turnos (id, staff_id, base_inicial, abierto_en, fecha_negocio, sin_confirmar) VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+        params![id, usuario.id, base_inicial, ts, fecha_negocio(ahora).to_string()],
+    )?;
+    tx.commit()?;
+    resumen(conn, &id)
 }
 
 // ---------------------------------------------------------------------------
@@ -614,7 +651,6 @@ fn resolver_cobro(metodo: Option<&str>, pagos: Option<&[NuevoMedio]>, total: i64
 
 pub fn registrar_venta(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, venta: &NuevaVenta) -> Resultado<VentaRegistrada> {
     exigir_permiso_caja(conn, usuario)?;
-    let turno = exigir_turno_abierto(conn)?;
     if venta.items.is_empty() {
         return Err(error("VENTA_VACIA", "Agrega al menos un producto o pase."));
     }
@@ -711,6 +747,8 @@ pub fn registrar_venta(conn: &Connection, ahora: DateTime<Utc>, usuario: &Usuari
         None => None,
     };
 
+    // La caja del día se abre sola aquí, ya con una venta válida que registrar.
+    let turno = exigir_turno_abierto(conn, ahora, usuario)?;
     let ts = a_texto(ahora);
     let tx = conn.unchecked_transaction()?;
     let mut payload = json!({
@@ -813,7 +851,6 @@ pub struct EgresoRegistrado {
 
 pub fn registrar_egreso(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, monto: i64, motivo: &str) -> Resultado<EgresoRegistrado> {
     exigir_permiso_caja(conn, usuario)?;
-    let turno = exigir_turno_abierto(conn)?;
     if monto <= 0 || monto > MAX_MONTO {
         return Err(error("MONTO_INVALIDO", "Escribe el monto del egreso."));
     }
@@ -824,6 +861,7 @@ pub fn registrar_egreso(conn: &Connection, ahora: DateTime<Utc>, usuario: &Usuar
     if motivo.chars().count() > 255 {
         return Err(error("MOTIVO_MUY_LARGO", "El motivo no puede pasar de 255 letras."));
     }
+    let turno = exigir_turno_abierto(conn, ahora, usuario)?;
     let ts = a_texto(ahora);
     let tx = conn.unchecked_transaction()?;
     let id = outbox::encolar(
@@ -915,9 +953,6 @@ pub struct CierreDiario {
     pub turnos: Vec<ResumenTurno>,
     /// Suma de los turnos del día.
     pub totales: Totales,
-    /// Del efectivo de los turnos ya cerrados: lo contado y la diferencia.
-    pub efectivo_contado: i64,
-    pub diferencia: i64,
     pub turnos_abiertos: i64,
     /// Ventas y egresos del día que aún no han subido al servidor.
     pub sin_subir: i64,
@@ -933,7 +968,7 @@ pub fn cierre_diario(conn: &Connection, fecha: NaiveDate) -> Resultado<CierreDia
     let mut turnos = Vec::new();
     let mut t = Totales::default();
     let mut por_metodo: BTreeMap<(String, String), i64> = BTreeMap::new();
-    let (mut contado, mut diferencia, mut abiertos) = (0, 0, 0);
+    let mut abiertos = 0;
     for id in ids {
         let r = resumen(conn, &id)?;
         t.base_inicial += r.totales.base_inicial;
@@ -949,10 +984,7 @@ pub fn cierre_diario(conn: &Connection, fecha: NaiveDate) -> Resultado<CierreDia
         for p in &r.totales.por_metodo {
             *por_metodo.entry((p.metodo.clone(), p.tipo_medio.clone())).or_default() += p.monto;
         }
-        if r.turno.estado == "cerrado" {
-            contado += r.turno.efectivo_contado.unwrap_or(0);
-            diferencia += r.turno.diferencia.unwrap_or(0);
-        } else {
+        if r.turno.estado != "cerrado" {
             abiertos += 1;
         }
         turnos.push(r);
@@ -970,39 +1002,5 @@ pub fn cierre_diario(conn: &Connection, fecha: NaiveDate) -> Resultado<CierreDia
         [fecha.to_string()],
         |f| f.get(0),
     )?;
-    Ok(CierreDiario { fecha: fecha.to_string(), turnos, totales: t, efectivo_contado: contado, diferencia, turnos_abiertos: abiertos, sin_subir })
-}
-
-// ---------------------------------------------------------------------------
-// Turno único con red (A1)
-// ---------------------------------------------------------------------------
-/// Antes de abrir: con red, se pregunta al servidor si hay otro turno abierto en el gimnasio y, si lo
-/// hay, se rechaza. Sin red (o si el servidor no puede responder la consulta) no se puede confirmar:
-/// se abre igual y queda marcado.
-pub fn confirmar_turno_unico(
-    transporte: &dyn crate::sync::transporte::Transporte,
-    credenciales: Option<&crate::sync::descarga::Credenciales>,
-) -> Resultado<Confirmacion> {
-    use crate::sync::transporte::{ErrorTransporte, Metodo, Peticion};
-    let Some(c) = credenciales else { return Ok(Confirmacion::SinRed) };
-    let consulta = transporte.enviar(
-        &c.api_base,
-        Peticion { metodo: Metodo::Get, ruta: "/sync/caja/turno-abierto", token: Some(&c.token), consulta: vec![], cuerpo: None },
-    );
-    match consulta {
-        Ok(r) if r["abierto"].as_bool() == Some(true) => {
-            let donde = r["donde"].as_str().unwrap_or("otro lugar").to_string();
-            let quien = r["abierto_por_nombre"].as_str().unwrap_or("otra persona").to_string();
-            Err(ErrorApp::con_detalles(
-                "TURNO_AJENO_ABIERTO",
-                &format!("Ya hay una caja abierta en {donde} ({quien}). Debe cerrarse antes de abrir aquí."),
-                r,
-            ))
-        }
-        Ok(_) => Ok(Confirmacion::Confirmada),
-        Err(ErrorTransporte::Servidor { codigo, mensaje, detalles, .. }) if codigo == "ESTACION_REVOCADA" || codigo == "GIMNASIO_SUSPENDIDO" => {
-            Err(ErrorApp { codigo, mensaje, detalles })
-        }
-        Err(_) => Ok(Confirmacion::SinRed),
-    }
+    Ok(CierreDiario { fecha: fecha.to_string(), turnos, totales: t, turnos_abiertos: abiertos, sin_subir })
 }

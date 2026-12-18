@@ -1,22 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  CloudOff,
-  Lock,
   MinusCircle,
-  Plus,
   Search,
   ShoppingCart,
   Ticket,
   Trash2,
-  Unlock,
   UserRound,
   X,
 } from 'lucide-react';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
-import { Input, Textarea } from '@web/components/ui/Input';
-import { ConfirmDialog, Modal } from '@web/components/ui/Modal';
+import { Input } from '@web/components/ui/Input';
+import { Modal } from '@web/components/ui/Modal';
 import { useToast } from '@web/contexts/ToastContext';
 import { formatCOP, formatDocumento, formatHora } from '@web/utils/formato';
 import { cajaService } from '../api/caja.service';
@@ -87,26 +82,23 @@ export function useCaja() {
   return { estado, errorCarga, movimientos, cargar };
 }
 
-/** Si la caja está cerrada, se abre aquí mismo (desde Ventas, Membresías o Caja). */
-export const CajaCerradaAviso: React.FC<{ estado: EstadoCaja; enLinea: boolean; onAbierta: () => void; para: string }> = ({ estado, enLinea, onAbierta, para }) => {
-  const { showToast } = useToast();
-  return (
-    <>
-      <p className="gd-subtitulo" style={{ marginTop: 0 }}>Para {para} hay que abrir la caja del turno.</p>
-      <AbrirCaja puedeOperar={estado.mostrador.puede_operar} enLinea={enLinea} onAbierta={(sinConfirmar) => {
-        showToast(
-          sinConfirmar ? 'warning' : 'success',
-          'Caja abierta',
-          sinConfirmar ? 'Sin red no se pudo confirmar que no haya otra caja abierta. Si la había, quedará por revisar.' : 'Quedó lista para cobrar.'
-        );
-        onAbierta();
-      }} />
-    </>
-  );
-};
+/** Sin turno disponible: no hay permiso de caja o la estación aún no lo pudo preparar. */
+export const CajaSinTurno: React.FC<{ estado: EstadoCaja; onReintentar?: () => void }> = ({ estado, onReintentar }) => (
+  <section className="gd-panel" style={{ maxWidth: 460 }}>
+    <h2 className="gd-titulo" style={{ fontSize: '1.15rem' }}>Caja de hoy</h2>
+    <p className="gd-subtitulo">
+      {estado.mostrador.puede_operar
+        ? 'La caja de hoy todavía no está lista. Vuelve a intentar en un momento.'
+        : 'No tienes permiso de caja en este gimnasio. Pídeselo al Jefe.'}
+    </p>
+    {estado.mostrador.puede_operar && onReintentar && (
+      <Button variant="outline" onClick={onReintentar}>Reintentar</Button>
+    )}
+  </section>
+);
 
-/** Módulo Caja: el turno (arqueo, egresos, movimientos, cierre) y el cierre diario. */
-export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
+/** Módulo Caja: la caja de hoy (egresos, movimientos) y el cierre diario. */
+export const CajaPanel: React.FC = () => {
   const { estado, errorCarga, movimientos, cargar } = useCaja();
   const [vista, setVista] = useState<'turno' | 'cierre' | 'mes'>('turno');
 
@@ -117,7 +109,7 @@ export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
     <div className="gd-caja">
       <div className="gd-pestanas gd-pestanas-caja" role="tablist" aria-label="Caja">
         <button role="tab" aria-selected={vista === 'turno'} className={vista === 'turno' ? 'activa' : ''} onClick={() => setVista('turno')}>
-          Turno
+          Caja de hoy
         </button>
         <button role="tab" aria-selected={vista === 'cierre'} className={vista === 'cierre' ? 'activa' : ''} onClick={() => setVista('cierre')}>
           Cierre diario
@@ -133,70 +125,14 @@ export const CajaPanel: React.FC<{ enLinea: boolean }> = ({ enLinea }) => {
       ) : estado.turno ? (
         <TurnoAbierto turno={estado.turno} movimientos={movimientos} onCambio={cargar} />
       ) : (
-        <CajaCerradaAviso estado={estado} enLinea={enLinea} onAbierta={() => void cargar()} para="cobrar" />
+        <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />
       )}
     </div>
   );
 };
 
 // ---------------------------------------------------------------------------
-// Abrir
-// ---------------------------------------------------------------------------
-const AbrirCaja: React.FC<{ puedeOperar: boolean; enLinea: boolean; onAbierta: (sinConfirmar: boolean) => void }> = ({
-  puedeOperar,
-  enLinea,
-  onAbierta,
-}) => {
-  const [base, setBase] = useState('');
-  const envio = useEnvio();
-  const valor = entero(base);
-
-  if (!puedeOperar) {
-    return (
-      <section className="gd-panel">
-        <h2 className="gd-titulo" style={{ fontSize: '1.15rem' }}>Caja cerrada</h2>
-        <p className="gd-subtitulo">No tienes permiso de caja en este gimnasio. Pídeselo al Jefe.</p>
-      </section>
-    );
-  }
-  return (
-    <section className="gd-panel" style={{ maxWidth: 460 }}>
-      <h2 className="gd-titulo" style={{ fontSize: '1.15rem' }}>
-        <Unlock size={18} style={{ verticalAlign: -3, marginRight: 8 }} />
-        Abrir caja
-      </h2>
-      <p className="gd-subtitulo">El efectivo con el que empieza el turno para dar cambio. Si no hay base, escribe 0.</p>
-      {!enLinea && (
-        <div className="gd-aviso" role="status">
-          <CloudOff size={16} style={{ flexShrink: 0 }} />
-          <span>
-            Sin conexión: la caja se abre igual, pero no se puede confirmar que no haya otra abierta en la web u otra estación.
-          </span>
-        </div>
-      )}
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (valor === null || valor < 0) return;
-          void envio.enviar(async () => {
-            const r = await cajaService.abrirTurno(valor);
-            onAbierta(r.turno.sin_confirmar);
-          });
-        }}
-      >
-        <Input id="caja-base" label="Base inicial en efectivo (COP)" moneda value={base} onChange={(e) => setBase(e.target.value)} disabled={envio.enviando} />
-        {envio.error && <MensajeError>{envio.error}</MensajeError>}
-        <Button type="submit" isLoading={envio.enviando} disabled={valor === null || valor < 0} style={{ marginTop: 12 }}>
-          Abrir caja
-        </Button>
-      </form>
-    </section>
-  );
-};
-
-// ---------------------------------------------------------------------------
-// Turno abierto
+// Caja de hoy
 // ---------------------------------------------------------------------------
 const TurnoAbierto: React.FC<{
   turno: ResumenTurno;
@@ -206,22 +142,13 @@ const TurnoAbierto: React.FC<{
   const { showToast } = useToast();
   const t = turno.totales;
   const [egresoAbierto, setEgresoAbierto] = useState(false);
-  const [cerrarAbierto, setCerrarAbierto] = useState(false);
 
   return (
     <>
-      {turno.turno.sin_confirmar && (
-        <div className="gd-aviso" role="status" style={{ maxWidth: 980 }}>
-          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-          <span>
-            Esta caja se abrió sin red: no se pudo confirmar que no hubiera otra abierta. Si la había, el turno quedará por revisar al sincronizar.
-          </span>
-        </div>
-      )}
       <section className="gd-panel gd-caja-resumen">
         <div className="gd-panel-encabezado">
           <div>
-            <h2 className="gd-titulo" style={{ fontSize: '1.15rem', marginBottom: 2 }}>Caja abierta</h2>
+            <h2 className="gd-titulo" style={{ fontSize: '1.15rem', marginBottom: 2 }}>Caja de hoy</h2>
             <p className="gd-subtitulo" style={{ margin: 0 }}>
               Desde las {formatHora(turno.turno.abierto_en)} por {turno.turno.abierto_por_nombre ?? 'el personal'}
             </p>
@@ -229,9 +156,6 @@ const TurnoAbierto: React.FC<{
           <div className="gd-panel-acciones">
             <Button variant="outline" size="sm" leftIcon={<MinusCircle size={15} />} onClick={() => setEgresoAbierto(true)}>
               Registrar egreso
-            </Button>
-            <Button variant="outline" size="sm" leftIcon={<Lock size={15} />} onClick={() => setCerrarAbierto(true)}>
-              Cerrar caja
             </Button>
           </div>
         </div>
@@ -245,9 +169,9 @@ const TurnoAbierto: React.FC<{
       </section>
 
       <section className="gd-panel" style={{ marginTop: 16 }}>
-        <h3 className="gd-titulo" style={{ fontSize: '1rem' }}>Movimientos del turno</h3>
+        <h3 className="gd-titulo" style={{ fontSize: '1rem' }}>Movimientos de hoy</h3>
         {movimientos.length === 0 ? (
-          <p className="gd-vacio">Todavía no hay ventas ni egresos en este turno.</p>
+          <p className="gd-vacio">Todavía no hay ventas ni egresos hoy.</p>
         ) : (
           <table className="gd-tabla">
             <thead>
@@ -274,12 +198,6 @@ const TurnoAbierto: React.FC<{
       <EgresoModal abierto={egresoAbierto} onCerrar={() => setEgresoAbierto(false)} onListo={(monto) => {
         setEgresoAbierto(false);
         showToast('success', 'Egreso registrado', formatCOP(monto));
-        void onCambio();
-      }} />
-      <CerrarModal abierto={cerrarAbierto} turno={turno} onCerrar={() => setCerrarAbierto(false)} onListo={(r) => {
-        setCerrarAbierto(false);
-        const dif = r.turno.diferencia ?? 0;
-        showToast(dif === 0 ? 'success' : 'warning', 'Turno cerrado', dif === 0 ? 'La caja cuadró.' : `Diferencia: ${dif < 0 ? '−' : ''}${formatCOP(Math.abs(dif))}`);
         void onCambio();
       }} />
     </>
@@ -566,66 +484,4 @@ const EgresoModal: React.FC<{ abierto: boolean; onCerrar: () => void; onListo: (
   );
 };
 
-const CerrarModal: React.FC<{ abierto: boolean; turno: ResumenTurno; onCerrar: () => void; onListo: (r: ResumenTurno) => void }> = ({
-  abierto,
-  turno,
-  onCerrar,
-  onListo,
-}) => {
-  const [contado, setContado] = useState('');
-  const [nota, setNota] = useState('');
-  const [confirmar, setConfirmar] = useState(false);
-  const envio = useEnvio();
-  const valor = entero(contado);
-  const esperado = turno.totales.total_esperado_efectivo;
-  const diferencia = valor !== null ? valor - esperado : null;
-  const cerrar = () => {
-    setConfirmar(false);
-    if (valor === null) return;
-    void envio.enviar(async () => {
-      const r = await cajaService.cerrarTurno(valor, nota.trim() || undefined);
-      setContado('');
-      setNota('');
-      onListo(r);
-    });
-  };
-  return (
-    <>
-      <Modal
-        isOpen={abierto && !confirmar}
-        onClose={() => !envio.enviando && onCerrar()}
-        title="Cerrar caja"
-        footer={
-          <>
-            <Button variant="outline" onClick={onCerrar} disabled={envio.enviando}>Cancelar</Button>
-            <Button onClick={() => setConfirmar(true)} isLoading={envio.enviando} disabled={valor === null || valor < 0}>Cerrar caja</Button>
-          </>
-        }
-      >
-        <dl className="gd-conteos">
-          <div><dt>Efectivo esperado</dt><dd>{formatCOP(esperado)}</dd></div>
-          {diferencia !== null && (
-            <div>
-              <dt>Diferencia</dt>
-              <dd style={{ color: diferencia === 0 ? 'var(--success)' : 'var(--danger)' }}>
-                {diferencia === 0 ? 'Cuadra' : `${diferencia < 0 ? '−' : '+'}${formatCOP(Math.abs(diferencia))}`}
-              </dd>
-            </div>
-          )}
-        </dl>
-        <Input id="caja-contado" label="Efectivo contado (COP)" moneda value={contado} onChange={(e) => setContado(e.target.value)} />
-        <Textarea label="Nota (opcional)" maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
-        {envio.error && <MensajeError>{envio.error}</MensajeError>}
-      </Modal>
-      <ConfirmDialog
-        isOpen={confirmar}
-        onClose={() => setConfirmar(false)}
-        onConfirm={cerrar}
-        title="Cerrar la caja"
-        message={`Vas a cerrar el turno con ${formatCOP(valor ?? 0)} contados${diferencia ? ` (diferencia de ${formatCOP(Math.abs(diferencia))})` : ''}. Un turno cerrado no se puede modificar.`}
-        confirmText="Cerrar caja"
-        isLoading={envio.enviando}
-      />
-    </>
-  );
-};
+

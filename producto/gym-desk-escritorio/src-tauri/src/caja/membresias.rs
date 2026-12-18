@@ -227,7 +227,6 @@ pub struct CobroMembresiaRegistrado {
 
 pub fn cobrar(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, c: &NuevoCobroMembresia) -> Resultado<CobroMembresiaRegistrado> {
     exigir_permiso_caja(conn, usuario)?;
-    let turno = exigir_turno_abierto(conn)?;
     let hoy = fecha_negocio(ahora);
     let op = opciones(conn, &c.deportista_id, hoy)?;
     if let Some(aviso) = &op.aviso {
@@ -279,6 +278,8 @@ pub fn cobrar(conn: &Connection, ahora: DateTime<Utc>, usuario: &UsuarioSesion, 
         None => None,
     };
 
+    // La caja del día se abre sola aquí, ya con un cobro válido que registrar.
+    let turno = exigir_turno_abierto(conn, ahora, usuario)?;
     let ts = a_texto(ahora);
     let medios_json: Vec<_> = pagos.iter().map(|p| json!({ "metodo": p.metodo, "tipo_medio": p.tipo_medio, "monto": p.monto })).collect();
     let mut payload = json!({

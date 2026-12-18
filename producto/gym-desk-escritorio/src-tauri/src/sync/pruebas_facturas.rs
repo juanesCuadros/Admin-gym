@@ -45,7 +45,7 @@ fn preparar(cfg: Value) -> (tempfile::TempDir, std::sync::Mutex<rusqlite::Connec
         "facturacion": [cfg],
     });
     aplicar_pagina(&conn, r.ahora(), &pagina("c1", false, cambios)).unwrap();
-    crate::caja::abrir_turno(&conn, r.ahora(), &yo(), 0, crate::caja::Confirmacion::SinRed).unwrap();
+    crate::caja::turno_del_dia(&conn, r.ahora(), &yo()).unwrap();
     // Lo que ya estaba en la cola (el turno, la auditoría) se da por subido: solo importan los cobros de cada prueba.
     conn.execute("UPDATE sync_outbox SET estado = 'aplicada'", []).unwrap();
     drop(conn);

@@ -2,7 +2,6 @@ import React, { createContext, ReactNode, useCallback, useContext, useEffect, us
 import { estacionService } from '../api/estacion.service';
 import { sesionService } from '../api/sesion.service';
 import { aErrorGymDesk, ErrorGymDesk } from '../api/tauri';
-import { useInactividad } from '../hooks/useInactividad';
 import type { EstadoEstacion } from '../types/estacion.types';
 import type { EstadoSesion } from '../types/sesion.types';
 
@@ -74,13 +73,6 @@ export const SesionProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       window.clearInterval(reloj);
     };
   }, [activada, descargando]);
-
-  useInactividad({
-    activo: sesion?.estado === 'activa',
-    avisarActividad: sesionService.registrarActividad,
-    consultarEstado: sesionService.estado,
-    alCambiar: setSesion,
-  });
 
   const valor = useMemo<SesionContextType>(() => {
     const aplicar = (accion: Promise<EstadoSesion>) => accion.then(setSesion);
