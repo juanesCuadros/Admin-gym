@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarPlus, Filter, Fingerprint, LogIn, Search, ShoppingCart, UserPlus, UserRound } from 'lucide-react';
+import { CalendarPlus, Eye, Fingerprint, LogIn, ShoppingCart, UserPlus, UserRound } from 'lucide-react';
+import { Avatar } from '@web/components/ui/Avatar';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
+import { Card } from '@web/components/ui/Card';
 import { Drawer } from '@web/components/ui/Drawer';
 import { EstadoDeportistaBadge } from '@web/components/ui/EstadoDeportistaBadge';
+import { SearchInput } from '@web/components/ui/Input';
+import { Table } from '@web/components/ui/Table';
 import { useToast } from '@web/contexts/ToastContext';
 import { formatCOP, formatDocumento, formatFecha, formatHora } from '@web/utils/formato';
 import { ingresoService } from '../api/ingreso.service';
@@ -21,21 +25,12 @@ const diaBogota = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Americ
 const esHoy = (instante: string) => diaBogota(new Date(instante)) === diaBogota(new Date());
 
 const FILTROS: { id: string; etiqueta: string; estados?: EstadoCliente[] }[] = [
-  { id: '', etiqueta: 'Todos los estados' },
+  { id: '', etiqueta: 'Todos' },
   { id: 'activo', etiqueta: 'Activos', estados: ['activo'] },
   { id: 'por_cobrar', etiqueta: 'Por cobrar', estados: ['vencido', 'en_gracia', 'por_vencer', 'sin_membresia'] },
   { id: 'vencido', etiqueta: 'Vencidos', estados: ['vencido'] },
   { id: 'congelado', etiqueta: 'Congelados', estados: ['congelado'] },
 ];
-
-const Miniatura: React.FC<{ c: ClienteEvaluado; tam?: number }> = ({ c, tam = 36 }) =>
-  c.foto ? (
-    <img src={c.foto} alt="" className="gd-mini-foto" style={{ width: tam, height: tam }} />
-  ) : (
-    <span className="gd-mini-foto gd-mini-iniciales" style={{ width: tam, height: tam }}>
-      {c.nombre.split(' ').slice(0, 2).map((p) => p[0]).join('').toUpperCase()}
-    </span>
-  );
 
 function vigencia(c: ClienteEvaluado): string {
   if (!c.fecha_vencimiento) return 'Sin membresía';
@@ -115,69 +110,131 @@ export const ClientesPage: React.FC<{
   const cobrable = c && ['vencido', 'en_gracia', 'por_vencer', 'sin_membresia', 'cancelado', 'activo'].includes(c.estado);
 
   return (
-    <div className="gd-modulo">
-      <div className="gd-filtros">
-        <div className="gd-buscador">
-          <Search size={18} />
-          <input autoFocus placeholder="Buscar por nombre o documento" value={texto} onChange={(e) => { setTexto(e.target.value); setLimite(50); }} />
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Deportistas</h1>
+          <p className="page-subtitle">Registro, ficha y mediciones</p>
         </div>
-        <label className="gd-filtro-select">
-          <Filter size={16} />
-          <select aria-label="Filtrar por estado" value={filtro} onChange={(e) => { setFiltro(e.target.value); setLimite(50); }}>
-            {FILTROS.map((f) => <option key={f.id} value={f.id}>{f.etiqueta}</option>)}
-          </select>
-        </label>
-        {pagina && <span className="gd-filtro-total">{pagina.total} {pagina.total === 1 ? 'cliente' : 'clientes'}</span>}
+        <Button variant="primary" leftIcon={<UserPlus size={16} />} onClick={() => setNuevo(true)}>
+          Registrar deportista
+        </Button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+        <div style={{ flex: '1 1 280px', maxWidth: 420 }}>
+          <SearchInput
+            placeholder="Buscar por nombre o número de documento"
+            value={texto}
+            onChange={(e) => { setTexto(e.target.value); setLimite(50); }}
+            aria-label="Buscar deportista"
+            autoFocus
+          />
+        </div>
+        <div className="segmented" role="radiogroup" aria-label="Filtrar por estado">
+          {FILTROS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={filtro === f.id}
+              className={filtro === f.id ? 'active' : ''}
+              onClick={() => { setFiltro(f.id); setLimite(50); }}
+            >
+              {f.etiqueta}
+            </button>
+          ))}
+        </div>
+        {pagina && (
+          <span className="texto-vacio">
+            {pagina.total} {pagina.total === 1 ? 'deportista' : 'deportistas'}
+          </span>
+        )}
       </div>
 
       {error && <MensajeError>{error}</MensajeError>}
-      <section className="gd-panel gd-panel-tabla">
-        {!pagina ? (
-          <div className="skeleton" style={{ height: 240 }} />
-        ) : pagina.items.length === 0 ? (
-          <div className="gd-vacio-grande">
-            <UserRound size={36} />
-            <p>{texto ? `Nadie coincide con “${texto}”.` : 'No hay clientes en este filtro.'}</p>
-            <Button leftIcon={<UserPlus size={16} />} onClick={() => setNuevo(true)}>Nuevo cliente</Button>
+
+      {!pagina ? (
+        <div className="skeleton" style={{ height: 280, borderRadius: 'var(--radius-lg)' }} />
+      ) : pagina.items.length === 0 ? (
+        <div className="card empty-state">
+          <div className="empty-state-icon">
+            <UserRound size={22} />
           </div>
-        ) : (
-          <table className="gd-tabla gd-tabla-clientes">
-            <thead>
-              <tr><th style={{ width: 52 }} /><th>Cliente</th><th>Documento</th><th>Plan</th><th>Vigencia</th><th>Estado</th></tr>
-            </thead>
-            <tbody>
-              {pagina.items.map((x) => (
-                <tr key={x.id} className={elegido === x.id ? 'elegida' : ''} onClick={() => void abrirFicha(x.id)} tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && void abrirFicha(x.id)}>
-                  <td><Miniatura c={x} /></td>
-                  <td><strong>{x.nombre}</strong></td>
-                  <td>{formatDocumento(x.tipo_documento, x.documento)}</td>
-                  <td>{x.plan_nombre ?? '—'}</td>
-                  <td>{vigencia(x)}</td>
-                  <td><EstadoDeportistaBadge estado={x.estado} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {pagina && pagina.total > pagina.items.length && (
-          <div style={{ textAlign: 'center', padding: 12 }}>
-            <Button variant="outline" size="sm" onClick={() => setLimite((l) => l + 50)}>
-              Ver más ({pagina.items.length} de {pagina.total})
+          <div className="empty-state-title">{texto ? 'Sin resultados' : 'Aún no hay deportistas'}</div>
+          <p className="empty-state-text">
+            {texto
+              ? `Ningún deportista coincide con “${texto}”.`
+              : 'Registra a tus clientes con su documento y la autorización de tratamiento de datos.'}
+          </p>
+          {texto ? (
+            <Button variant="outline" style={{ marginTop: 16 }} onClick={() => { setTexto(''); setLimite(50); }}>
+              Limpiar búsqueda
             </Button>
-          </div>
-        )}
-      </section>
+          ) : (
+            <Button variant="primary" leftIcon={<UserPlus size={16} />} style={{ marginTop: 16 }} onClick={() => setNuevo(true)}>
+              Registrar deportista
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <Card>
+            <Table<ClienteEvaluado>
+              columns={[
+                {
+                  header: 'Nombre',
+                  render: (x) => <span style={{ fontWeight: 500 }}>{x.nombre}</span>,
+                },
+                {
+                  header: 'Documento',
+                  accessor: (x) => formatDocumento(x.tipo_documento, x.documento),
+                  width: '170px',
+                },
+                { header: 'Plan', accessor: (x) => x.plan_nombre || 'Sin plan' },
+                { header: 'Vigencia', accessor: (x) => vigencia(x) },
+                {
+                  header: 'Estado',
+                  render: (x) => <EstadoDeportistaBadge estado={x.estado} />,
+                  width: '170px',
+                },
+                {
+                  header: '',
+                  align: 'right',
+                  width: '120px',
+                  render: (x) => (
+                    <div className="acciones-fila" style={{ display: 'flex', justifyContent: 'flex-end' }} onClick={(e) => e.stopPropagation()}>
+                      <Button variant="outline" size="sm" leftIcon={<Eye size={13} />} onClick={() => void abrirFicha(x.id)}>
+                        Ficha
+                      </Button>
+                    </div>
+                  ),
+                },
+              ]}
+              data={pagina.items}
+              keyExtractor={(x) => x.id}
+              onRowClick={(x) => void abrirFicha(x.id)}
+              emptyMessage="No hay deportistas en este filtro."
+            />
+          </Card>
+          {pagina.total > pagina.items.length && (
+            <div style={{ textAlign: 'center', marginTop: 16 }}>
+              <Button variant="outline" size="sm" onClick={() => setLimite((l) => l + 50)}>
+                Ver más ({pagina.items.length} de {pagina.total})
+              </Button>
+            </div>
+          )}
+        </>
+      )}
 
       <Drawer
         isOpen={elegido !== null}
         onClose={() => { setElegido(null); setFicha(null); }}
-        title={c?.nombre ?? 'Cliente'}
-        subtitle={c ? formatDocumento(c.tipo_documento, c.documento) : undefined}
+        title="Ficha del deportista"
         size="lg"
         footer={c && (
           <div className="gd-ficha-acciones">
-            <Button leftIcon={<LogIn size={16} />} onClick={() => void registrarIngreso(c.id)}>Registrar ingreso</Button>
+            <Button variant="primary" leftIcon={<LogIn size={16} />} onClick={() => void registrarIngreso(c.id)}>Registrar ingreso</Button>
             {cobrable && (
               <Button variant="outline" leftIcon={<CalendarPlus size={16} />} onClick={() => onCobrar(c.id)}>
                 {c.estado === 'sin_membresia' || c.estado === 'cancelado' ? 'Vender plan' : 'Renovar'}
@@ -193,62 +250,119 @@ export const ClientesPage: React.FC<{
         {!ficha || !c ? (
           <div className="skeleton" style={{ height: 300 }} />
         ) : (
-          <div className="gd-ficha">
-            <div className="gd-ficha-cabecera">
-              <Miniatura c={c} tam={96} />
-              <div>
+          <>
+            <div className="ficha-perfil">
+              <Avatar name={c.nombre} src={c.foto} />
+              <div className="ficha-perfil-text">
+                <div className="ficha-nombre">{c.nombre}</div>
+                <div className="ficha-doc">{formatDocumento(c.tipo_documento, c.documento)}</div>
                 <EstadoDeportistaBadge estado={c.estado} />
-                <div className="gd-ficha-plan">{c.plan_nombre ?? 'Sin membresía'}</div>
-                <div className="gd-subtitulo" style={{ margin: 0 }}>
-                  {vigencia(c)}{ficha.membresia_desde ? ` · desde el ${fecha(ficha.membresia_desde)}` : ''}
-                </div>
-                <div className={`gd-ficha-acceso ${c.abre ? 'si' : 'no'}`}>{c.abre ? 'Puede entrar hoy' : 'No puede entrar hoy'} · {c.mensaje}</div>
-                {ficha.huellas.length > 0 && (
-                  <div className="gd-ficha-huella"><Fingerprint size={14} /> Huella registrada ({ficha.huellas.map((d) => NOMBRE_DEDO[d] ?? d).join(', ').toLowerCase()})</div>
-                )}
               </div>
             </div>
 
-            <MedicionesCliente deportistaId={c.id} nombre={c.nombre} enLinea={estacion.en_linea} />
+            <section className="form-section">
+              <div className="form-section-head">
+                <div className="form-section-title">Membresía</div>
+              </div>
+              {c.plan_nombre ? (
+                <div className="membresia-card">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="membresia-plan">{c.plan_nombre}</div>
+                    <div className="membresia-meta">
+                      {vigencia(c)}{ficha.membresia_desde ? ` · desde el ${fecha(ficha.membresia_desde)}` : ''}
+                    </div>
+                  </div>
+                  <EstadoDeportistaBadge estado={c.estado} />
+                </div>
+              ) : (
+                <p className="texto-vacio">No tiene una membresía vigente.</p>
+              )}
+            </section>
 
-            <h4>Salud y emergencia</h4>
-            {ficha.salud && Object.values(ficha.salud).some(Boolean) ? (
-              <dl className="gd-ficha-salud">
-                {ficha.salud.contacto_emergencia_nombre && (
-                  <div><dt>Contacto de emergencia</dt><dd>{ficha.salud.contacto_emergencia_nombre}{ficha.salud.contacto_emergencia_telefono ? ` · ${ficha.salud.contacto_emergencia_telefono}` : ''}</dd></div>
-                )}
-                {ficha.salud.grupo_sanguineo && <div><dt>Grupo sanguíneo</dt><dd>{ficha.salud.grupo_sanguineo}</dd></div>}
-                {ficha.salud.condiciones && <div className="gd-ficha-condicion"><dt>Condiciones médicas</dt><dd>{ficha.salud.condiciones}</dd></div>}
-              </dl>
-            ) : (
-              <p className="gd-subtitulo" style={{ marginTop: 0 }}>Sin datos registrados. Se agregan desde la web.</p>
-            )}
+            <section className="form-section">
+              <div className="form-section-head">
+                <div className="form-section-title">Acceso de hoy</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Badge variant={c.abre ? 'success' : 'danger'}>{c.abre ? 'Puede entrar hoy' : 'No puede entrar hoy'}</Badge>
+                <span className="texto-vacio">{c.mensaje}</span>
+              </div>
+              {ficha.huellas.length > 0 && (
+                <div className="gd-ficha-huella">
+                  <Fingerprint size={14} /> Huella registrada ({ficha.huellas.map((d) => NOMBRE_DEDO[d] ?? d).join(', ').toLowerCase()})
+                </div>
+              )}
+            </section>
+
+            <section className="form-section">
+              <div className="form-section-head">
+                <div className="form-section-title">Salud y emergencia</div>
+              </div>
+              {ficha.salud && Object.values(ficha.salud).some(Boolean) ? (
+                <div className="dato-lista">
+                  {ficha.salud.contacto_emergencia_nombre && (
+                    <div className="dato-fila">
+                      <span>Contacto de emergencia</span>
+                      <span>
+                        {ficha.salud.contacto_emergencia_nombre}
+                        {ficha.salud.contacto_emergencia_telefono ? ` · ${ficha.salud.contacto_emergencia_telefono}` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {ficha.salud.grupo_sanguineo && (
+                    <div className="dato-fila">
+                      <span>Grupo sanguíneo</span>
+                      <span>{ficha.salud.grupo_sanguineo}</span>
+                    </div>
+                  )}
+                  {ficha.salud.condiciones && (
+                    <div className="dato-fila">
+                      <span>Condiciones médicas</span>
+                      <span style={{ color: 'var(--danger)' }}>{ficha.salud.condiciones}</span>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="texto-vacio">Sin datos registrados. Se agregan desde la web.</p>
+              )}
+            </section>
+
+            <section className="form-section">
+              <div className="form-section-head">
+                <div className="form-section-title">Mediciones</div>
+              </div>
+              <MedicionesCliente deportistaId={c.id} nombre={c.nombre} enLinea={estacion.en_linea} />
+            </section>
 
             {/* Solo lo de hoy: el historial completo de ingresos y pagos se consulta en la web. */}
-            <h4>Hoy</h4>
-            {(() => {
-              const ingresosHoy = ficha.ingresos.filter((i) => esHoy(i.ocurrido_en));
-              const cobrosHoy = ficha.cobros.filter((x) => esHoy(x.ocurrido_en));
-              if (ingresosHoy.length === 0 && cobrosHoy.length === 0) return <p className="gd-subtitulo" style={{ marginTop: 0 }}>Aún no ha entrado hoy.</p>;
-              return (
-                <div className="gd-hoy">
-                  {ingresosHoy.map((i) => (
-                    <span key={i.ocurrido_en} className={`gd-hoy-item ${i.resultado === 'negado' ? 'no' : i.resultado === 'alerta_mora' ? 'alerta' : 'si'}`}>
-                      <strong>{formatHora(i.ocurrido_en)}</strong>
-                      {i.resultado === 'negado' ? 'Negado' : i.resultado === 'alerta_mora' ? 'Entró con alerta' : 'Entró'} · {i.metodo === 'huella' ? 'huella' : i.metodo === 'qr' ? 'QR' : 'documento'}
-                    </span>
-                  ))}
-                  {cobrosHoy.map((x) => (
-                    <span key={x.ocurrido_en + x.concepto} className="gd-hoy-item cobro">
-                      <strong>{formatHora(x.ocurrido_en)}</strong>
-                      {x.concepto} · {formatCOP(x.monto)}
-                    </span>
-                  ))}
-                </div>
-              );
-            })()}
-            <p className="gd-pista">El historial completo de ingresos y pagos está en la web, en la ficha del deportista.</p>
-          </div>
+            <section className="form-section">
+              <div className="form-section-head">
+                <div className="form-section-title">Actividad de hoy</div>
+              </div>
+              {(() => {
+                const ingresosHoy = ficha.ingresos.filter((i) => esHoy(i.ocurrido_en));
+                const cobrosHoy = ficha.cobros.filter((x) => esHoy(x.ocurrido_en));
+                if (ingresosHoy.length === 0 && cobrosHoy.length === 0) return <p className="texto-vacio">Aún no ha entrado hoy.</p>;
+                return (
+                  <div className="gd-hoy">
+                    {ingresosHoy.map((i) => (
+                      <span key={i.ocurrido_en} className={`gd-hoy-item ${i.resultado === 'negado' ? 'no' : i.resultado === 'alerta_mora' ? 'alerta' : 'si'}`}>
+                        <strong>{formatHora(i.ocurrido_en)}</strong>
+                        {i.resultado === 'negado' ? 'Negado' : i.resultado === 'alerta_mora' ? 'Entró con alerta' : 'Entró'} · {i.metodo === 'huella' ? 'huella' : i.metodo === 'qr' ? 'QR' : 'documento'}
+                      </span>
+                    ))}
+                    {cobrosHoy.map((x) => (
+                      <span key={x.ocurrido_en + x.concepto} className="gd-hoy-item cobro">
+                        <strong>{formatHora(x.ocurrido_en)}</strong>
+                        {x.concepto} · {formatCOP(x.monto)}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
+              <p className="form-hint" style={{ marginTop: 12 }}>El historial completo de ingresos y pagos está en la web, en la ficha del deportista.</p>
+            </section>
+          </>
         )}
       </Drawer>
 

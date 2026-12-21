@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarPlus, Plus, UserRound, X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
+import { Avatar } from '@web/components/ui/Avatar';
 import { Button } from '@web/components/ui/Button';
 import { EstadoDeportistaBadge } from '@web/components/ui/EstadoDeportistaBadge';
-import { Input } from '@web/components/ui/Input';
+import { Input, SearchInput } from '@web/components/ui/Input';
 import { Modal } from '@web/components/ui/Modal';
 import { formatCOP, formatDocumento, formatFecha } from '@web/utils/formato';
 import { cajaService } from '../api/caja.service';
@@ -35,8 +36,10 @@ export const MembresiasCaja: React.FC<{
   /** Cliente que llega desde Control de ingreso con "Renovar". */
   clienteInicial?: string | null;
   onClienteInicialUsado?: () => void;
+  /** Cambia cuando la cabecera pide "Asignar plan": lleva el foco a la búsqueda. */
+  foco?: number;
   onCobrado: (c: CobroMembresiaRegistrado) => void;
-}> = ({ mostrador, clienteInicial, onClienteInicialUsado, onCobrado }) => {
+}> = ({ mostrador, clienteInicial, onClienteInicialUsado, foco, onCobrado }) => {
   const [busqueda, setBusqueda] = useState('');
   const [sugerencias, setSugerencias] = useState<ClienteEvaluado[]>([]);
   const [opciones, setOpciones] = useState<OpcionesMembresia | null>(null);
@@ -71,6 +74,10 @@ export const MembresiasCaja: React.FC<{
     void elegir(clienteInicial);
     onClienteInicialUsado?.();
   }, [clienteInicial, elegir, onClienteInicialUsado]);
+
+  useEffect(() => {
+    if (foco) document.getElementById('caja-memb-cliente')?.focus();
+  }, [foco]);
 
   useEffect(() => {
     if (busqueda.trim().length < 2) {
@@ -125,16 +132,24 @@ export const MembresiasCaja: React.FC<{
 
   const c = opciones?.cliente;
   return (
-    <section className="gd-panel" style={{ marginTop: 16 }}>
-
+    <section className="card">
       {!c ? (
         <>
-          <div className="gd-buscador">
-            <UserRound size={18} />
-            <input id="caja-memb-cliente" placeholder="Busca al cliente por nombre o documento, o elígelo de la lista" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          <div className="form-section-head">
+            <div>
+              <div className="form-section-title">Elige al deportista</div>
+              <div className="form-section-desc">Búscalo por nombre o documento, o elígelo de la lista «Por cobrar».</div>
+            </div>
           </div>
+          <SearchInput
+            id="caja-memb-cliente"
+            placeholder="Buscar por nombre o número de documento"
+            aria-label="Buscar cliente por nombre o documento"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+          />
           {sugerencias.length > 0 && (
-            <ul className="gd-ingreso-sugerencias">
+            <ul className="gd-ingreso-sugerencias" style={{ marginTop: 10, maxWidth: 360 }}>
               {sugerencias.map((s) => (
                 <li key={s.id}>
                   <button type="button" onClick={() => void elegir(s.id)}>
@@ -146,40 +161,46 @@ export const MembresiasCaja: React.FC<{
             </ul>
           )}
           {errorCarga && <MensajeError>{errorCarga}</MensajeError>}
-          <p className="gd-pista">¿Cliente nuevo? Regístralo con Nuevo cliente (F6) y luego véndele el plan aquí.</p>
+          <p className="form-hint" style={{ marginTop: 12 }}>
+            ¿Cliente nuevo? Regístralo en Deportistas y luego véndele el plan aquí.
+          </p>
         </>
       ) : (
         <>
-          <div className="gd-memb-cliente">
-            {c.foto ? <img src={c.foto} alt="" /> : <span className="gd-memb-iniciales">{c.nombre.split(' ').slice(0, 2).map((p) => p[0]).join('').toUpperCase()}</span>}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <strong>{c.nombre}</strong>
-              <span>{formatDocumento(c.tipo_documento, c.documento)}</span>
-              {opciones.membresia && <span>{opciones.membresia.plan_nombre} · vence el {fecha(opciones.membresia.fecha_vencimiento)}</span>}
+          <div className="ficha-perfil" style={{ paddingTop: 0 }}>
+            <Avatar name={c.nombre} src={c.foto} />
+            <div className="ficha-perfil-text">
+              <div className="ficha-nombre">{c.nombre}</div>
+              <div className="ficha-doc">{formatDocumento(c.tipo_documento, c.documento)}</div>
+              {opciones.membresia && (
+                <div className="ficha-doc">
+                  {opciones.membresia.plan_nombre} · vence el {fecha(opciones.membresia.fecha_vencimiento)}
+                </div>
+              )}
+              <EstadoDeportistaBadge estado={c.estado} />
             </div>
-            <EstadoDeportistaBadge estado={c.estado} />
             <button type="button" className="icon-btn ghost" aria-label="Cambiar cliente" onClick={() => { setOpciones(null); limpiarCobro(); }}>
               <X size={16} />
             </button>
           </div>
 
           {opciones.aviso ? (
-            <div className="gd-aviso" role="status">
+            <div className="gd-aviso" role="status" style={{ marginTop: 14 }}>
               <AlertTriangle size={16} style={{ flexShrink: 0 }} />
               <span>{opciones.aviso}</span>
             </div>
           ) : renovar ? (
-            <div className="gd-planes">
-              <button type="button" className="activo">
+            <div className="gd-planes" style={{ marginTop: 14 }}>
+              <button type="button" className="card gd-plan-card activo">
                 <span className="gd-plan-nombre">Renovar {opciones.membresia?.plan_nombre ?? 'plan'}</span>
                 <span className="gd-plan-precio">{formatCOP(renovar.precio_lista)}</span>
                 <span className="gd-plan-detalle">{renovar.dias} días · queda hasta el {fecha(renovar.fecha_vencimiento_nueva)}</span>
               </button>
             </div>
           ) : (
-            <div className="gd-planes" role="radiogroup" aria-label="Plan a vender">
+            <div className="gd-planes" role="radiogroup" aria-label="Plan a vender" style={{ marginTop: 14 }}>
               {opciones.planes.map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={planId === p.id} className={planId === p.id ? 'activo' : ''} onClick={() => setPlanId(p.id)}>
+                <button key={p.id} type="button" role="radio" aria-checked={planId === p.id} className={`card gd-plan-card ${planId === p.id ? 'activo' : ''}`} onClick={() => setPlanId(p.id)}>
                   <span className="gd-plan-nombre">{p.nombre}</span>
                   <span className="gd-plan-precio">{formatCOP(p.precio)}</span>
                   <span className="gd-plan-detalle">{p.duracion_dias} días · hasta el {fecha(p.fecha_vencimiento)}</span>
@@ -191,15 +212,18 @@ export const MembresiasCaja: React.FC<{
           {puedeCobrar && (
             <>
               {mostrador.puede_descontar && (
-                <details className="gd-descuento">
+                <details className="gd-descuento" style={{ marginTop: 12 }}>
                   <summary>Descuento (hasta {mostrador.tope_descuento_pct} %)</summary>
                   <Input label="Valor cobrado (COP)" moneda value={precioCobrado} onChange={(e) => setPrecioCobrado(e.target.value)} />
                   <Input label="Motivo del descuento" value={motivo} maxLength={255} onChange={(e) => setMotivo(e.target.value)} />
                 </details>
               )}
-              <div className="gd-total"><span>Total</span><strong>{formatCOP(total)}</strong></div>
-              {problema && <p className="gd-pista">{problema}</p>}
-              <Button className="gd-boton-pagar" disabled={problema !== null} onClick={() => setConfirmando(true)}>
+              <div className="venta-total" style={{ marginTop: 14 }}>
+                <span>Total</span>
+                <strong>{formatCOP(total)}</strong>
+              </div>
+              {problema && <p className="form-hint">{problema}</p>}
+              <Button variant="primary" size="lg" className="venta-cobrar" style={{ marginTop: 10 }} disabled={problema !== null} onClick={() => setConfirmando(true)}>
                 Pagar {formatCOP(total)}
               </Button>
             </>

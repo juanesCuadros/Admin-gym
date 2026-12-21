@@ -1065,6 +1065,9 @@ button.gd-sync:hover {
   .gd-app-escritorio .sidebar-brand { justify-content: center; padding: 0; }
   .gd-app-escritorio .sidebar-cuenta { flex-direction: column; gap: 6px; padding: 10px 0; }
   .gd-app-escritorio .sidebar-footer { padding: 8px; }
+  .gd-app-escritorio .sidebar-turno { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; }
+  .gd-app-escritorio .sidebar-turno-texto, .gd-app-escritorio .gd-pendientes-texto { display: none; }
+  .gd-app-escritorio .sidebar-turno .btn { padding: 8px; min-width: 0; gap: 0; }
   .gd-app-escritorio .page-container { padding: 18px 20px 32px; }
   .gd-ingreso { grid-template-columns: 1fr; }
   .gd-mostrador { grid-template-columns: 1fr; }
@@ -1158,6 +1161,8 @@ button.gd-sync:hover {
 .gd-atajo { font: 500 0.7rem var(--font-sans); color: var(--text-muted); border: 1px solid var(--border-color); border-radius: 6px; padding: 1px 6px; background: var(--bg-surface); }
 
 /* Menú de perfil */
+.gd-app-escritorio .sidebar-cuenta { position: relative; }
+.gd-cuenta-acciones { display: flex; align-items: center; gap: 2px; flex: none; }
 .gd-cuenta { position: relative; cursor: pointer; border-radius: 12px; }
 .gd-cuenta:hover { background: var(--bg-surface-elevated, #f1f5f9); }
 .gd-cuenta-flecha { margin-left: auto; color: var(--text-muted); }
@@ -1308,3 +1313,16 @@ button.gd-sync:hover {
 .gd-recibo-factura { text-align: center; display: grid; gap: 4px; justify-items: center; }
 .gd-recibo-factura img { width: 120px; height: 120px; }
 .gd-recibo-factura .cufe { font-size: .62rem; word-break: break-all; }
+
+/* Panel web: la app completa dentro de la ventana, sin reescribir pantallas. */
+.gd-web { display: flex; flex-direction: column; height: 100vh; background: var(--bg-app, #f8fafc); }
+.gd-web-barra {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border-color);
+}
+.gd-web-barra-texto, .gd-web-barra-acciones { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gd-web-titulo { font-weight: 600; color: var(--text-primary); }
+.gd-web-dominio { font-size: .82rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-web-marco { flex: 1; width: 100%; border: 0; background: #fff; }
+.gd-web-aviso { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.gd-web-aviso .gd-tarjeta { max-width: 520px; }

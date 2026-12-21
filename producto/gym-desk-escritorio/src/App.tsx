@@ -1,7 +1,5 @@
 import React from 'react';
 import { ToastProvider } from '@web/contexts/ToastContext';
-import { FranjaActualizacion } from './components/FranjaActualizacion';
-import { FranjaSuscripcion } from './components/FranjaSuscripcion';
 import { SesionProvider, useSesion } from './contexts/SesionContext';
 import { ActivacionPage } from './pages/ActivacionPage';
 import { BloqueoPage } from './pages/BloqueoPage';
@@ -33,13 +31,8 @@ const Pantalla: React.FC = () => {
   if (sesion.estado === 'bloqueada' && sesion.usuario) pantalla = <BloqueoPage key={sesion.usuario.id} usuario={sesion.usuario} />;
   else if (sesion.estado === 'activa' && sesion.usuario) pantalla = <InicioPage usuario={sesion.usuario} />;
 
-  return (
-    <>
-      <FranjaSuscripcion suscripcion={estacion.suscripcion} />
-      {sesion.estado === 'activa' && <FranjaActualizacion />}
-      {pantalla}
-    </>
-  );
+  // Las franjas de suscripción y actualización viven dentro del armazón de la sesión (InicioPage), como en la web.
+  return pantalla;
 };
 
 const App: React.FC = () => (

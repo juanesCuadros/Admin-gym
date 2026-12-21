@@ -8,6 +8,8 @@ import { aErrorGymDesk } from '../api/tauri';
 import { MensajeError } from '../components/Piezas';
 import type { CierreDiario } from '../types/caja.types';
 
+const resta = (v: number | string) => (Number(v) > 0 ? `−${formatCOP(Math.round(Number(v)))}` : formatCOP(0));
+
 /**
  * Cierre diario de esta estación (A3): el resumen de los turnos que se abrieron ese día, con lo que hay en la
  * estación aunque no haya red. El cuadre mensual está en CuadreMensualPanel.
@@ -60,7 +62,7 @@ export const CierreDiarioPanel: React.FC = () => {
               <div><dt>Bases</dt><dd>{formatCOP(t.base_inicial)}</dd></div>
               <div><dt>Efectivo cobrado</dt><dd>{formatCOP(t.ventas_efectivo + t.membresias_efectivo)}</dd></div>
               <div><dt>Otros medios</dt><dd>{formatCOP(t.ventas_otro + t.membresias_otro)}</dd></div>
-              <div><dt>Egresos</dt><dd>−{formatCOP(t.egresos_efectivo)}</dd></div>
+              <div><dt>Egresos</dt><dd>{resta(t.egresos_efectivo)}</dd></div>
               <div className="gd-caja-esperado"><dt>Efectivo esperado</dt><dd>{formatCOP(t.total_esperado_efectivo)}</dd></div>
             </dl>
             <h3 className="gd-titulo" style={{ fontSize: '0.95rem', marginTop: 16 }}>Por medio de pago</h3>

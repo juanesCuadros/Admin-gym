@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { UserCheck } from 'lucide-react';
 import { useToast } from '@web/contexts/ToastContext';
+import { Button } from '@web/components/ui/Button';
+import { Card } from '@web/components/ui/Card';
 import { EstadoDeportistaBadge } from '@web/components/ui/EstadoDeportistaBadge';
 import { formatCOP, formatDocumento, formatFecha } from '@web/utils/formato';
 import { ingresoService } from '../api/ingreso.service';
@@ -27,6 +30,7 @@ export const MembresiasPage: React.FC<{
   const { estado, errorCarga, cargar } = useCaja();
   const [porCobrar, setPorCobrar] = useState<ClienteEvaluado[]>([]);
   const [elegido, setElegido] = useState<string | null>(clienteInicial);
+  const [foco, setFoco] = useState(0);
   const [recibo, setRecibo] = useState<DatosRecibo | null>(null);
   const { estacion: est, sesion } = useSesion();
 
@@ -45,38 +49,64 @@ export const MembresiasPage: React.FC<{
     }
   }, [clienteInicial, onClienteUsado]);
 
+  const cabecera = (
+    <div className="page-header">
+      <div>
+        <h1 className="page-title">Membresías</h1>
+        <p className="page-subtitle">Asigna planes, congela, cambia o cancela membresías</p>
+      </div>
+      {estado?.turno && (
+        <div className="page-actions">
+          <Button variant="primary" leftIcon={<UserCheck size={16} />} onClick={() => setFoco((n) => n + 1)}>
+            Asignar plan
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220 }} />;
-  if (!estado.turno) return <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />;
+  if (!estado.turno) {
+    return (
+      <div>
+        {cabecera}
+        <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />
+      </div>
+    );
+  }
 
   return (
-    <div className="gd-modulo">
+    <div>
+      {cabecera}
       <div className="gd-dos-columnas">
-        <section className="gd-panel gd-lista-cobrar">
-          <h3 className="gd-titulo" style={{ fontSize: '1rem' }}>Por cobrar ({porCobrar.length})</h3>
+        <Card title={`Por cobrar (${porCobrar.length})`} subtitle="Vencidos, en gracia, por vencer y sin plan">
           {porCobrar.length === 0 ? (
-            <p className="gd-vacio">Nadie vencido ni por vencer.</p>
+            <p className="texto-vacio">Nadie vencido ni por vencer.</p>
           ) : (
-            <ul>
-              {porCobrar.map((c) => (
-                <li key={c.id}>
-                  <button type="button" className={elegido === c.id ? 'activa' : ''} onClick={() => setElegido(c.id)}>
-                    <span className="gd-lista-nombre">{c.nombre}</span>
-                    <span className="gd-lista-detalle">
-                      {formatDocumento(c.tipo_documento, c.documento)}
-                      {c.fecha_vencimiento ? ` · ${c.plan_nombre ?? ''} ${fecha(c.fecha_vencimiento)}` : ' · sin plan'}
-                    </span>
-                    <EstadoDeportistaBadge estado={c.estado} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="gd-lista-cobrar">
+              <ul>
+                {porCobrar.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className={elegido === c.id ? 'activa' : ''} onClick={() => setElegido(c.id)}>
+                      <span className="gd-lista-nombre">{c.nombre}</span>
+                      <span className="gd-lista-detalle">
+                        {formatDocumento(c.tipo_documento, c.documento)}
+                        {c.fecha_vencimiento ? ` · ${c.plan_nombre ?? ''} ${fecha(c.fecha_vencimiento)}` : ' · sin plan'}
+                      </span>
+                      <EstadoDeportistaBadge estado={c.estado} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-        </section>
+        </Card>
         <div>
           <MembresiasCaja
             mostrador={estado.mostrador}
             clienteInicial={elegido}
+            foco={foco}
             onClienteInicialUsado={nada}
             onCobrado={(c) => {
               showToast('success', c.tipo === 'renovacion' ? 'Membresía renovada' : 'Plan vendido',
@@ -112,9 +142,21 @@ export const VentasPage: React.FC<{ clienteInicial: string | null; onClienteUsad
 
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220 }} />;
-  if (!estado.turno) return <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />;
+  if (!estado.turno) {
+    return (
+      <div>
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Punto de venta</h1>
+            <p className="page-subtitle">Venta de productos y pases. Para cobrar, la caja debe estar abierta</p>
+          </div>
+        </div>
+        <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />
+      </div>
+    );
+  }
   return (
-    <div className="gd-modulo">
+    <div>
       <Mostrador
         mostrador={estado.mostrador}
         clienteInicial={cliente}

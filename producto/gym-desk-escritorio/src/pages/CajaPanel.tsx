@@ -1,19 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  CalendarDays,
+  CreditCard,
+  DollarSign,
+  Lock,
+  Minus,
   MinusCircle,
+  Package,
+  PackageSearch,
+  Plus,
+  RefreshCw,
   Search,
   ShoppingCart,
   Ticket,
   Trash2,
+  TrendingUp,
   UserRound,
   X,
 } from 'lucide-react';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
+import { Card, KpiCard } from '@web/components/ui/Card';
 import { Input } from '@web/components/ui/Input';
 import { Modal } from '@web/components/ui/Modal';
+import { Table } from '@web/components/ui/Table';
 import { useToast } from '@web/contexts/ToastContext';
-import { formatCOP, formatDocumento, formatHora } from '@web/utils/formato';
+import { formatCOP, formatDocumento, formatFechaHora, formatHora, formatMiles } from '@web/utils/formato';
 import { cajaService } from '../api/caja.service';
 import { ingresoService } from '../api/ingreso.service';
 import { aErrorGymDesk } from '../api/tauri';
@@ -84,49 +96,85 @@ export function useCaja() {
 
 /** Sin turno disponible: no hay permiso de caja o la estación aún no lo pudo preparar. */
 export const CajaSinTurno: React.FC<{ estado: EstadoCaja; onReintentar?: () => void }> = ({ estado, onReintentar }) => (
-  <section className="gd-panel" style={{ maxWidth: 460 }}>
-    <h2 className="gd-titulo" style={{ fontSize: '1.15rem' }}>Caja de hoy</h2>
-    <p className="gd-subtitulo">
+  <section className="card" style={{ textAlign: 'center', padding: '40px 20px', marginBottom: 28, maxWidth: 720 }}>
+    <Lock size={48} color="var(--text-muted)" style={{ marginBottom: 12 }} />
+    <h3 style={{ fontSize: '1.25rem', fontWeight: 500, color: 'var(--text-primary)' }}>No hay turno de caja abierto</h3>
+    <p style={{ color: 'var(--text-secondary)', maxWidth: 450, margin: '8px auto 20px auto' }}>
       {estado.mostrador.puede_operar
-        ? 'La caja de hoy todavía no está lista. Vuelve a intentar en un momento.'
+        ? 'La caja de hoy todavía no está lista. Se abre sola al comenzar el día; vuelve a intentar en un momento.'
         : 'No tienes permiso de caja en este gimnasio. Pídeselo al Jefe.'}
     </p>
     {estado.mostrador.puede_operar && onReintentar && (
-      <Button variant="outline" onClick={onReintentar}>Reintentar</Button>
+      <Button variant="primary" leftIcon={<RefreshCw size={16} />} onClick={onReintentar}>
+        Reintentar
+      </Button>
     )}
   </section>
 );
 
 /** Módulo Caja: la caja de hoy (egresos, movimientos) y el cierre diario. */
-export const CajaPanel: React.FC = () => {
+export const CajaPanel: React.FC<{ onIrVentas?: () => void }> = ({ onIrVentas }) => {
+  const { showToast } = useToast();
   const { estado, errorCarga, movimientos, cargar } = useCaja();
   const [vista, setVista] = useState<'turno' | 'cierre' | 'mes'>('turno');
+  const [egresoAbierto, setEgresoAbierto] = useState(false);
 
   if (errorCarga) return <MensajeError>{errorCarga}</MensajeError>;
   if (!estado) return <div className="skeleton" style={{ height: 220, borderRadius: 16, maxWidth: 980 }} />;
 
+  const conTurno = !!estado.turno;
+
   return (
-    <div className="gd-caja">
-      <div className="gd-pestanas gd-pestanas-caja" role="tablist" aria-label="Caja">
-        <button role="tab" aria-selected={vista === 'turno'} className={vista === 'turno' ? 'activa' : ''} onClick={() => setVista('turno')}>
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Caja</h1>
+          <p className="page-subtitle">Apertura, egresos y cierre del turno</p>
+        </div>
+
+        {vista === 'turno' && conTurno && (
+          <div className="page-actions">
+            <Button variant="primary" leftIcon={<ShoppingCart size={16} />} onClick={() => onIrVentas?.()}>
+              Punto de venta
+            </Button>
+            <Button variant="outline" leftIcon={<MinusCircle size={16} />} onClick={() => setEgresoAbierto(true)}>
+              Registrar egreso
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="tabs-nav" role="tablist" aria-label="Caja">
+        <button type="button" role="tab" aria-selected={vista === 'turno'} className={`tab-btn ${vista === 'turno' ? 'active' : ''}`} onClick={() => setVista('turno')}>
           Caja de hoy
         </button>
-        <button role="tab" aria-selected={vista === 'cierre'} className={vista === 'cierre' ? 'activa' : ''} onClick={() => setVista('cierre')}>
+        <button type="button" role="tab" aria-selected={vista === 'cierre'} className={`tab-btn ${vista === 'cierre' ? 'active' : ''}`} onClick={() => setVista('cierre')}>
           Cierre diario
         </button>
-        <button role="tab" aria-selected={vista === 'mes'} className={vista === 'mes' ? 'activa' : ''} onClick={() => setVista('mes')}>
+        <button type="button" role="tab" aria-selected={vista === 'mes'} className={`tab-btn ${vista === 'mes' ? 'active' : ''}`} onClick={() => setVista('mes')}>
           Cuadre del mes
         </button>
       </div>
+
       {vista === 'mes' ? (
         <CuadreMensualPanel />
       ) : vista === 'cierre' ? (
         <CierreDiarioPanel />
       ) : estado.turno ? (
-        <TurnoAbierto turno={estado.turno} movimientos={movimientos} onCambio={cargar} />
+        <TurnoAbierto turno={estado.turno} movimientos={movimientos} />
       ) : (
         <CajaSinTurno estado={estado} onReintentar={() => void cargar()} />
       )}
+
+      <EgresoModal
+        abierto={egresoAbierto}
+        onCerrar={() => setEgresoAbierto(false)}
+        onListo={(monto) => {
+          setEgresoAbierto(false);
+          showToast('success', 'Egreso registrado', formatCOP(monto));
+          void cargar();
+        }}
+      />
     </div>
   );
 };
@@ -137,69 +185,77 @@ export const CajaPanel: React.FC = () => {
 const TurnoAbierto: React.FC<{
   turno: ResumenTurno;
   movimientos: MovimientoCaja[];
-  onCambio: () => Promise<void>;
-}> = ({ turno, movimientos, onCambio }) => {
-  const { showToast } = useToast();
+}> = ({ turno, movimientos }) => {
   const t = turno.totales;
-  const [egresoAbierto, setEgresoAbierto] = useState(false);
 
   return (
     <>
-      <section className="gd-panel gd-caja-resumen">
-        <div className="gd-panel-encabezado">
-          <div>
-            <h2 className="gd-titulo" style={{ fontSize: '1.15rem', marginBottom: 2 }}>Caja de hoy</h2>
-            <p className="gd-subtitulo" style={{ margin: 0 }}>
-              Desde las {formatHora(turno.turno.abierto_en)} por {turno.turno.abierto_por_nombre ?? 'el personal'}
-            </p>
-          </div>
-          <div className="gd-panel-acciones">
-            <Button variant="outline" size="sm" leftIcon={<MinusCircle size={15} />} onClick={() => setEgresoAbierto(true)}>
-              Registrar egreso
-            </Button>
-          </div>
-        </div>
-        <dl className="gd-caja-cifras">
-          <div><dt>Base</dt><dd>{formatCOP(t.base_inicial)}</dd></div>
-          <div><dt>Efectivo cobrado</dt><dd>{formatCOP(t.ventas_efectivo + t.membresias_efectivo)}</dd></div>
-          <div><dt>Otros medios</dt><dd>{formatCOP(t.ventas_otro + t.membresias_otro)}</dd></div>
-          <div><dt>Egresos</dt><dd>{t.egresos_efectivo > 0 ? `−${formatCOP(t.egresos_efectivo)}` : formatCOP(0)}</dd></div>
-          <div className="gd-caja-esperado"><dt>Efectivo esperado</dt><dd>{formatCOP(t.total_esperado_efectivo)}</dd></div>
-        </dl>
-      </section>
+      <div className="kpi-grid">
+        <KpiCard
+          label="Base inicial"
+          value={formatCOP(t.base_inicial)}
+          icon={<DollarSign size={20} />}
+          subtext={`Abierto el ${formatFechaHora(turno.turno.abierto_en)}`}
+        />
+        <KpiCard
+          label="Ventas en efectivo"
+          value={formatCOP(t.ventas_efectivo)}
+          icon={<TrendingUp size={20} />}
+          subtext={`+${formatCOP(t.membresias_efectivo)} en membresías`}
+        />
+        <KpiCard
+          label="Egresos"
+          value={formatCOP(t.egresos_efectivo)}
+          icon={<MinusCircle size={20} />}
+          subtext="Salidas de efectivo del turno"
+        />
+        <KpiCard
+          label="Efectivo esperado"
+          value={formatCOP(t.total_esperado_efectivo)}
+          icon={<CreditCard size={20} />}
+          subtext="Al cierre del turno"
+        />
+      </div>
 
-      <section className="gd-panel" style={{ marginTop: 16 }}>
-        <h3 className="gd-titulo" style={{ fontSize: '1rem' }}>Movimientos de hoy</h3>
-        {movimientos.length === 0 ? (
-          <p className="gd-vacio">Todavía no hay ventas ni egresos hoy.</p>
-        ) : (
-          <table className="gd-tabla">
-            <thead>
-              <tr><th>Hora</th><th>Tipo</th><th>Concepto</th><th>Medio</th><th style={{ textAlign: 'right' }}>Monto</th><th>Envío</th></tr>
-            </thead>
-            <tbody>
-              {movimientos.map((m) => (
-                <tr key={m.id}>
-                  <td>{formatHora(m.ocurrido_en)}</td>
-                  <td>{m.tipo === 'venta' ? 'Venta' : m.tipo === 'membresia' ? 'Membresía' : 'Egreso'}</td>
-                  <td>{m.concepto}</td>
-                  <td>{m.metodo}</td>
-                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: m.monto < 0 ? 'var(--danger)' : undefined }}>
-                    {m.monto < 0 ? `−${formatCOP(-m.monto)}` : formatCOP(m.monto)}
-                  </td>
-                  <td><Badge variant={ENVIO[m.envio]?.tono ?? 'neutral'}>{ENVIO[m.envio]?.texto ?? m.envio}</Badge></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <EgresoModal abierto={egresoAbierto} onCerrar={() => setEgresoAbierto(false)} onListo={(monto) => {
-        setEgresoAbierto(false);
-        showToast('success', 'Egreso registrado', formatCOP(monto));
-        void onCambio();
-      }} />
+      <Card title="Movimientos del turno">
+        <Table<MovimientoCaja>
+          columns={[
+            { header: 'Hora', accessor: (m) => formatHora(m.ocurrido_en), width: '80px' },
+            {
+              header: 'Tipo',
+              render: (m) => (
+                <Badge variant={m.tipo === 'egreso' ? 'danger' : 'success'}>
+                  {m.tipo === 'venta' ? 'Venta' : m.tipo === 'membresia' ? 'Membresía' : 'Egreso'}
+                </Badge>
+              ),
+              width: '130px',
+            },
+            { header: 'Concepto', accessor: 'concepto' },
+            { header: 'Método', accessor: (m) => m.metodo || '—' },
+            {
+              header: 'Monto',
+              align: 'right',
+              render: (m) => (
+                <span style={{ fontWeight: 500, color: m.monto < 0 ? 'var(--danger)' : 'var(--text-primary)' }}>
+                  {m.monto < 0 ? '−' : '+'}
+                  {formatCOP(Math.abs(m.monto))}
+                </span>
+              ),
+            },
+            {
+              header: 'Envío',
+              width: '130px',
+              render: (m) => {
+                const e = ENVIO[m.envio];
+                return <Badge variant={e?.tono ?? 'neutral'}>{e?.texto ?? m.envio}</Badge>;
+              },
+            },
+          ]}
+          data={movimientos}
+          keyExtractor={(m) => m.id}
+          emptyMessage="Aún no hay movimientos en este turno."
+        />
+      </Card>
     </>
   );
 };
@@ -223,6 +279,7 @@ export const Mostrador: React.FC<{
   const [buscaCliente, setBuscaCliente] = useState('');
   const [sugerencias, setSugerencias] = useState<ClienteEvaluado[]>([]);
   const [pagando, setPagando] = useState(false);
+  const [ventaAbierta, setVentaAbierta] = useState(false);
   const envio = useEnvio();
 
   const cargarProductos = useCallback(async (texto: string) => {
@@ -323,115 +380,240 @@ export const Mostrador: React.FC<{
     });
   };
 
+  const unidades = lineas.reduce((n, l) => n + l.cantidad, 0);
+
   return (
-    <section className="gd-panel gd-mostrador" style={{ marginTop: 16 }}>
-      <div className="gd-mostrador-catalogo">
-        <h3 className="gd-titulo" style={{ fontSize: '1rem' }}>
-          <ShoppingCart size={17} style={{ verticalAlign: -3, marginRight: 8 }} />
-          Venta de mostrador
-        </h3>
-        <div className="gd-mostrador-pases">
-          <Button variant="outline" size="sm" leftIcon={<Ticket size={15} />} onClick={() => agregarPase('pase_dia')}>
-            Pase de día{mostrador.precio_pase_dia !== null ? ` · ${formatCOP(mostrador.precio_pase_dia)}` : ''}
-          </Button>
-          <Button variant="outline" size="sm" leftIcon={<Ticket size={15} />} onClick={() => agregarPase('pase_clase')}>
-            Pase de clase{mostrador.precio_pase_clase !== null ? ` · ${formatCOP(mostrador.precio_pase_clase)}` : ''}
-          </Button>
+    <div className="pos-page">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Punto de venta</h1>
+          <p className="page-subtitle">Venta de productos y pases. Para cobrar, la caja debe estar abierta</p>
         </div>
-        <Input id="caja-buscar-producto" placeholder="Buscar producto" leftIcon={<Search size={16} />} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-        <ul className="gd-productos">
-          {productos.length === 0 && <li className="gd-vacio">No hay productos con ese nombre.</li>}
-          {productos.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => agregarProducto(p)} disabled={p.disponible <= 0} title={p.disponible <= 0 ? 'Sin existencias' : 'Agregar'}>
-                <span>{p.nombre}</span>
-                <span className="gd-productos-precio">{formatCOP(p.precio)}</span>
-                <span className="gd-productos-stock">{p.disponible} disp.</span>
-              </button>
-            </li>
-          ))}
-        </ul>
       </div>
 
-      <div className="gd-mostrador-cuenta">
-        {lineas.length === 0 ? (
-          <p className="gd-vacio">Elige productos o pases para empezar la venta.</p>
-        ) : (
-          <ul className="gd-lineas">
-            {lineas.map((l) => (
-              <li key={l.clave}>
-                <div className="gd-linea-fila">
-                  <strong>{l.descripcion}</strong>
-                  {l.tipo === 'producto' ? (
-                    <input
-                      aria-label={`Cantidad de ${l.descripcion}`}
-                      className="gd-cantidad"
-                      type="number"
-                      min={1}
-                      value={l.cantidad}
-                      onChange={(e) => cambiar(l.clave, { cantidad: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
-                    />
-                  ) : (
-                    <span />
-                  )}
-                  <span className="gd-linea-total">{formatCOP(cobradoDe(l) * l.cantidad)}</span>
-                  <button type="button" className="icon-btn ghost" aria-label={`Quitar ${l.descripcion}`} onClick={() => setLineas((ls) => ls.filter((x) => x.clave !== l.clave))}>
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-                {l.precioLista === null && (
-                  <Input label="Precio del pase (COP)" moneda value={l.precioEscrito} onChange={(e) => cambiar(l.clave, { precioEscrito: e.target.value })} />
-                )}
-                {mostrador.puede_descontar && (
-                  <details className="gd-descuento">
-                    <summary>Descuento (hasta {mostrador.tope_descuento_pct} %)</summary>
-                    <Input label="Precio cobrado (COP)" moneda value={l.precioCobrado} onChange={(e) => cambiar(l.clave, { precioCobrado: e.target.value })} />
-                    <Input label="Motivo del descuento" value={l.motivo} maxLength={255} onChange={(e) => cambiar(l.clave, { motivo: e.target.value })} />
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {(necesitaCliente || cliente) && (
-          <div className="gd-cliente-venta">
-            {cliente ? (
-              <div className="gd-cliente-elegido">
-                <UserRound size={16} />
-                <span>
-                  <strong>{cliente.nombre}</strong> · {formatDocumento(cliente.tipo_documento, cliente.documento)}
-                </span>
-                <button type="button" className="icon-btn ghost" aria-label="Cambiar cliente" onClick={() => setCliente(null)}>
-                  <X size={15} />
-                </button>
-              </div>
-            ) : (
-              <>
-                <Input id="caja-buscar-cliente" label="Cliente del pase de día" placeholder="Nombre o documento" value={buscaCliente} onChange={(e) => setBuscaCliente(e.target.value)} />
-                {sugerencias.length > 0 && (
-                  <ul className="gd-ingreso-sugerencias">
-                    {sugerencias.map((c) => (
-                      <li key={c.id}>
-                        <button type="button" onClick={() => { setCliente(c); setSugerencias([]); }}>
-                          <span className="gd-ingreso-sugerencia-nombre">{c.nombre}</span>
-                          <span className="gd-ingreso-sugerencia-doc">{formatDocumento(c.tipo_documento, c.documento)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
+      <div className="pos-layout">
+        {/* ---------- Catálogo ---------- */}
+        <section aria-label="Catálogo">
+          <div className="pos-catalogo-head">
+            <div className="pos-buscar">
+              <Search size={16} />
+              <input
+                className="form-input"
+                placeholder="Buscar producto"
+                aria-label="Buscar producto"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+              />
+            </div>
+            <Button variant="secondary" size="sm" leftIcon={<CalendarDays size={14} />} onClick={() => agregarPase('pase_dia')}>
+              Pase de día{mostrador.precio_pase_dia !== null ? ` · ${formatCOP(mostrador.precio_pase_dia)}` : ''}
+            </Button>
+            <Button variant="secondary" size="sm" leftIcon={<Ticket size={14} />} onClick={() => agregarPase('pase_clase')}>
+              Pase de clase{mostrador.precio_pase_clase !== null ? ` · ${formatCOP(mostrador.precio_pase_clase)}` : ''}
+            </Button>
           </div>
-        )}
 
-        <div className="gd-total"><span>Total</span><strong>{formatCOP(total)}</strong></div>
-        {problema && lineas.length > 0 && <p className="gd-pista">{problema}</p>}
-        <Button className="gd-boton-pagar" disabled={problema !== null} onClick={() => setPagando(true)}>
-          Pagar {formatCOP(total)}
-        </Button>
+          {productos.length === 0 ? (
+            <div className="card empty-state">
+              <div className="empty-state-icon">
+                <PackageSearch size={22} />
+              </div>
+              <div className="empty-state-title">
+                {busqueda.trim() ? 'No hay productos activos con ese nombre' : 'No hay productos activos'}
+              </div>
+              {busqueda.trim() ? (
+                <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => setBusqueda('')}>
+                  Limpiar búsqueda
+                </button>
+              ) : (
+                <p className="empty-state-text">Los productos se crean en Inventario · Productos.</p>
+              )}
+            </div>
+          ) : (
+            <div className="producto-grid">
+              {productos.map((p) => {
+                const enVenta = lineas.filter((l) => l.producto?.id === p.id).reduce((s, l) => s + l.cantidad, 0);
+                const agotado = p.disponible <= 0;
+                const sinMasStock = enVenta >= p.disponible;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`producto ${enVenta > 0 ? 'en-venta' : ''}`}
+                    disabled={agotado || sinMasStock}
+                    onClick={() => agregarProducto(p)}
+                    aria-label={`Agregar ${p.nombre}`}
+                  >
+                    {enVenta > 0 && <span className="producto-cantidad">{enVenta}</span>}
+                    <span className="producto-icono">
+                      <Package size={22} />
+                    </span>
+                    <span className="producto-nombre">{p.nombre}</span>
+                    <span className="producto-fila">
+                      <span className="producto-precio">{formatCOP(p.precio)}</span>
+                      <span className={`producto-stock ${agotado ? 'agotado' : ''}`}>
+                        {agotado ? 'Agotado' : `${p.disponible} en stock`}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* ---------- Venta actual ---------- */}
+        <div className={`venta-overlay ${ventaAbierta ? 'abierta' : ''}`} onClick={() => setVentaAbierta(false)} aria-hidden="true" />
+        <aside className={`venta ${ventaAbierta ? 'abierta' : ''}`} aria-label="Venta actual">
+          <div className="venta-head">
+            <ShoppingCart size={18} />
+            <h3>Venta actual</h3>
+            <Badge variant="neutral">
+              {unidades} {unidades === 1 ? 'ítem' : 'ítems'}
+            </Badge>
+            {lineas.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setLineas([])} disabled={envio.enviando}>
+                Vaciar
+              </Button>
+            )}
+            <button
+              type="button"
+              className="icon-btn ghost venta-cerrar-movil"
+              onClick={() => setVentaAbierta(false)}
+              aria-label="Cerrar venta"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="venta-scroll">
+            <div className="venta-items">
+              {lineas.length === 0 ? (
+                <div className="venta-vacia">
+                  <ShoppingCart size={26} />
+                  <div>Elige un producto o un pase para empezar.</div>
+                </div>
+              ) : (
+                lineas.map((l) => {
+                  const max = l.producto ? l.producto.disponible : 999;
+                  return (
+                    <div key={l.clave} className="linea">
+                      <div className="linea-top">
+                        <div className="linea-nombre">
+                          {l.descripcion}
+                          {l.precioLista !== null && <small>{formatCOP(precioDe(l))} c/u</small>}
+                        </div>
+                        <div className="cantidad">
+                          {l.cantidad <= 1 ? (
+                            <button type="button" aria-label="Quitar" onClick={() => setLineas((ls) => ls.filter((x) => x.clave !== l.clave))}>
+                              <Trash2 size={14} />
+                            </button>
+                          ) : (
+                            <button type="button" aria-label="Restar uno" onClick={() => cambiar(l.clave, { cantidad: Math.max(1, l.cantidad - 1) })}>
+                              <Minus size={14} />
+                            </button>
+                          )}
+                          <span>{l.cantidad}</span>
+                          <button
+                            type="button"
+                            aria-label="Sumar uno"
+                            disabled={l.cantidad >= max}
+                            onClick={() => cambiar(l.clave, { cantidad: Math.min(max, l.cantidad + 1) })}
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                        <div className="linea-total">{formatCOP(cobradoDe(l) * l.cantidad)}</div>
+                      </div>
+
+                      {l.precioLista === null && (
+                        <div className="linea-extra uno">
+                          <Input label="Precio del pase (COP)" moneda value={l.precioEscrito} onChange={(e) => cambiar(l.clave, { precioEscrito: e.target.value })} />
+                        </div>
+                      )}
+
+                      {mostrador.puede_descontar && l.tipo === 'producto' && (
+                        <div className="linea-extra">
+                          <Input
+                            label="Precio cobrado"
+                            moneda
+                            placeholder={l.precioLista !== null ? formatMiles(l.precioLista) : ''}
+                            value={l.precioCobrado}
+                            onChange={(e) => cambiar(l.clave, { precioCobrado: e.target.value })}
+                          />
+                          <Input
+                            label="Motivo del descuento"
+                            value={l.motivo}
+                            maxLength={255}
+                            disabled={!(entero(l.precioCobrado) !== null && (entero(l.precioCobrado) ?? 0) < precioDe(l))}
+                            onChange={(e) => cambiar(l.clave, { motivo: e.target.value })}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="venta-pago">
+            {(necesitaCliente || cliente) && (
+              <div className="gd-cliente-venta">
+                {cliente ? (
+                  <div className="gd-cliente-elegido">
+                    <UserRound size={16} />
+                    <span>
+                      <strong>{cliente.nombre}</strong> · {formatDocumento(cliente.tipo_documento, cliente.documento)}
+                    </span>
+                    <button type="button" className="icon-btn ghost" aria-label="Cambiar cliente" onClick={() => setCliente(null)}>
+                      <X size={15} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <Input id="caja-buscar-cliente" label="Cliente del pase de día" placeholder="Nombre o documento" value={buscaCliente} onChange={(e) => setBuscaCliente(e.target.value)} />
+                    {sugerencias.length > 0 && (
+                      <ul className="gd-ingreso-sugerencias">
+                        {sugerencias.map((c) => (
+                          <li key={c.id}>
+                            <button type="button" onClick={() => { setCliente(c); setSugerencias([]); }}>
+                              <span className="gd-ingreso-sugerencia-nombre">{c.nombre}</span>
+                              <span className="gd-ingreso-sugerencia-doc">{formatDocumento(c.tipo_documento, c.documento)}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {problema && lineas.length > 0 && <p className="form-hint" style={{ margin: 0 }}>{problema}</p>}
+            <div className="venta-total">
+              <span>Total</span>
+              <strong>{formatCOP(total)}</strong>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              className="venta-cobrar"
+              disabled={problema !== null}
+              onClick={() => setPagando(true)}
+            >
+              Cobrar {lineas.length > 0 ? formatCOP(total) : ''}
+            </Button>
+          </div>
+        </aside>
       </div>
+
+      {/* Barra inferior (tablet y móvil) */}
+      <button type="button" className="venta-barra" onClick={() => setVentaAbierta(true)}>
+        <ShoppingCart size={18} />
+        <span>{unidades > 0 ? `Ver venta · ${unidades} ${unidades === 1 ? 'ítem' : 'ítems'}` : 'Venta vacía'}</span>
+        <strong>{formatCOP(total)}</strong>
+      </button>
 
       <Modal isOpen={pagando} onClose={() => !envio.enviando && setPagando(false)} title="Pago" maxWidth="560px"
         footer={<>
@@ -439,11 +621,11 @@ export const Mostrador: React.FC<{
           <Button isLoading={envio.enviando} disabled={!pago.resultado || factura.problema !== null} onClick={cobrar}>Confirmar venta</Button>
         </>}>
         <PanelPago metodos={mostrador.metodos_pago} llaves={mostrador.llaves_pago} total={total} pago={pago} disabled={envio.enviando}
-          detalle={`${lineas.reduce((n, l) => n + l.cantidad, 0)} artículo(s)${cliente ? ` · ${cliente.nombre}` : ''}`} />
+          detalle={`${unidades} artículo(s)${cliente ? ` · ${cliente.nombre}` : ''}`} />
         {mostrador.facturacion_activa && <FacturaCampos factura={factura} disabled={envio.enviando} />}
         {envio.error && <MensajeError>{envio.error}</MensajeError>}
       </Modal>
-    </section>
+    </div>
   );
 };
 

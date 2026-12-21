@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Fingerprint } from 'lucide-react';
 import { Button } from '@web/components/ui/Button';
+import { Card } from '@web/components/ui/Card';
 import { Input, Select } from '@web/components/ui/Input';
 import { Modal } from '@web/components/ui/Modal';
 import { useToast } from '@web/contexts/ToastContext';
@@ -149,12 +150,8 @@ export const ConfigLector: React.FC<{ huella: EstadoHuella; onCambio: () => void
   };
 
   return (
-    <section className="gd-tarjeta" style={{ maxWidth: 520 }}>
-      <h2 className="gd-titulo" style={{ fontSize: '1.15rem' }}>
-        <Fingerprint size={18} style={{ verticalAlign: -3, marginRight: 8 }} />
-        Lector de huella
-      </h2>
-      <p className="gd-subtitulo">
+    <Card title="Lector de huella" icon={<Fingerprint size={18} />}>
+      <p className="form-hint" style={{ marginTop: 0, marginBottom: 14 }}>
         Las huellas se comparan en este equipo, también sin internet. Para DigitalPersona hay que tener instalado el U.are.U Runtime de HID.
       </p>
       <Select
@@ -172,7 +169,7 @@ export const ConfigLector: React.FC<{ huella: EstadoHuella; onCambio: () => void
         </Button>
       )}
       {error && <MensajeError>{error}</MensajeError>}
-    </section>
+    </Card>
   );
 };
 

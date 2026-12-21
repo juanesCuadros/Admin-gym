@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@web/components/ui/Button';
 import { Input } from '@web/components/ui/Input';
+import { MensajeFijo } from '@web/components/estados/Estados';
 import { sesionService } from '../api/sesion.service';
 import { IndicadorSync } from '../components/IndicadorSync';
-import { CampoPin, MensajeError, PantallaCentrada } from '../components/Piezas';
+import { CampoPin, PantallaCentrada } from '../components/Piezas';
 import { useSesion } from '../contexts/SesionContext';
 import { useEnvio } from '../hooks/useEnvio';
 import type { PersonaConPin } from '../types/sesion.types';
@@ -20,6 +22,7 @@ export const IngresoPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [personaId, setPersonaId] = useState<string | null>(null);
   const [pin, setPin] = useState('');
+  const [verPassword, setVerPassword] = useState(false);
 
   useEffect(() => {
     let vigente = true;
@@ -80,11 +83,45 @@ export const IngresoPage: React.FC = () => {
         </div>
       )}
 
+      {error && (
+        <MensajeFijo tono="error" style={{ marginBottom: 16 }}>
+          {error}
+        </MensajeFijo>
+      )}
+
       <form onSubmit={alEnviar} noValidate>
         {modo === 'password' ? (
           <>
-            <Input label="Correo" type="email" autoComplete="username" value={correo} onChange={(e) => setCorreo(e.target.value)} disabled={enviando} autoFocus />
-            <Input label="Contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={enviando} />
+            <Input
+              label="Correo"
+              type="email"
+              autoComplete="username"
+              placeholder="tu@correo.com"
+              value={correo}
+              onChange={(e) => setCorreo(e.target.value)}
+              disabled={enviando}
+              autoFocus
+            />
+            <Input
+              label="Contraseña"
+              type={verPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={enviando}
+              rightIcon={
+                <button
+                  type="button"
+                  onClick={() => setVerPassword((v) => !v)}
+                  aria-label={verPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  tabIndex={-1}
+                  style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', display: 'flex', padding: 0 }}
+                >
+                  {verPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              }
+            />
           </>
         ) : (
           <>
@@ -113,9 +150,14 @@ export const IngresoPage: React.FC = () => {
           </>
         )}
 
-        {error && <MensajeError>{error}</MensajeError>}
-
-        <Button type="submit" size="lg" isLoading={enviando} disabled={!puedeEnviar} style={{ width: '100%', marginTop: 16 }}>
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={enviando}
+          disabled={!puedeEnviar}
+          style={{ width: '100%', marginTop: 8 }}
+          rightIcon={<ArrowRight size={16} />}
+        >
           Ingresar
         </Button>
       </form>

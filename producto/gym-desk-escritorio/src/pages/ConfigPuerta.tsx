@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { DoorOpen } from 'lucide-react';
 import { Button } from '@web/components/ui/Button';
+import { Card } from '@web/components/ui/Card';
 import { Input } from '@web/components/ui/Input';
 import { useToast } from '@web/contexts/ToastContext';
 import { aErrorGymDesk } from '../api/tauri';
@@ -86,9 +87,8 @@ export const ConfigPuertaTarjeta: React.FC = () => {
   };
 
   return (
-    <section className="gd-tarjeta gd-config-tarjeta">
-      <h2 className="gd-titulo"><DoorOpen size={18} /> Puerta o torniquete</h2>
-      <p className="gd-subtitulo">
+    <Card title="Puerta o torniquete" icon={<DoorOpen size={18} />}>
+      <p className="form-hint" style={{ marginTop: 0, marginBottom: 14 }}>
         Abre la cerradura (imán, portón o torniquete) cuando el ingreso queda verde, también sin internet. Se conecta con un
         relé en la misma red del gimnasio, instalado en la entrada del botón de salida.
       </p>
@@ -132,9 +132,9 @@ export const ConfigPuertaTarjeta: React.FC = () => {
               </Button>
             )}
           </div>
-          {cambiado && estado.config.tipo !== 'ninguna' && <p className="gd-pista">Guarda los cambios antes de probar.</p>}
+          {cambiado && estado.config.tipo !== 'ninguna' && <p className="form-hint">Guarda los cambios antes de probar.</p>}
         </>
       )}
-    </section>
+    </Card>
   );
 };

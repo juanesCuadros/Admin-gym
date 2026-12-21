@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CalendarPlus, CheckCircle2, CloudUpload, Fingerprint, Gift, ScanLine, ShieldAlert, UserPlus, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarPlus, CheckCircle2, CloudUpload, Fingerprint, Gift, ScanLine, Search, ShieldAlert, XCircle, UserPlus } from 'lucide-react';
 import { huellaService } from '../api/huella.service';
 import { IngresoHuellaModal, RegistrarHuellaModal, useHuella } from './Huella';
 import { NuevoClienteModal } from './NuevoClienteModal';
+import { Avatar } from '@web/components/ui/Avatar';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
+import { Card } from '@web/components/ui/Card';
 import { EstadoDeportistaBadge } from '@web/components/ui/EstadoDeportistaBadge';
 import { Textarea } from '@web/components/ui/Input';
 import { Modal } from '@web/components/ui/Modal';
@@ -60,31 +62,42 @@ function haceCuanto(instante: string): string {
   return horas < 48 ? `${horas} h` : `${Math.floor(horas / 24)} días`;
 }
 
-const ICONO: Record<Tono, React.ReactNode> = {
-  abre: <CheckCircle2 size={56} />,
-  alerta: <AlertTriangle size={56} />,
-  negado: <XCircle size={56} />,
-  neutro: <ScanLine size={56} />,
-};
-
 const ResultadoGrande: React.FC<{ resultado: ResultadoIngreso }> = ({ resultado }) => {
   const tono = tonoDe(resultado);
   const c = resultado.cliente;
+  const Icono = tono === 'abre' ? CheckCircle2 : tono === 'alerta' ? AlertTriangle : tono === 'negado' ? XCircle : ScanLine;
+  const franja = tono === 'abre' ? 'ok' : tono === 'alerta' ? 'warn' : tono === 'negado' ? 'bad' : 'info';
   return (
-    <div className={`gd-ingreso-resultado gd-ingreso-${tono}`} role="status" aria-live="assertive">
-      {c?.foto ? <img className="gd-ingreso-foto" src={c.foto} alt={`Foto de ${c.nombre}`} /> : <div className="gd-ingreso-icono">{ICONO[tono]}</div>}
-      <div style={{ minWidth: 0 }}>
-        <div className="gd-ingreso-titular">{titular(resultado)}</div>
-        {c && <div className="gd-ingreso-nombre">{c.nombre}</div>}
-        {c && (
-          <div className="gd-ingreso-datos">
-            <span>{formatDocumento(c.tipo_documento, c.documento)}</span>
-            <EstadoDeportistaBadge estado={c.estado} />
-            {c.plan_nombre && <span>{c.plan_nombre}</span>}
-            {vigencia(c) && <span>{vigencia(c)}</span>}
+    <div className="resultado" role="status" aria-live="assertive">
+      <div className={`resultado-franja ${franja}`}>
+        <Icono size={20} />
+        <span>{titular(resultado)}</span>
+        <small>{formatHora(resultado.ocurrido_en)}</small>
+      </div>
+      {c && (
+        <div className="resultado-cuerpo">
+          <Avatar name={c.nombre} src={c.foto} />
+          <div className="resultado-quien">
+            <div className="resultado-nombre">{c.nombre}</div>
+            <div className="resultado-doc">{formatDocumento(c.tipo_documento, c.documento)}</div>
           </div>
-        )}
-        <div className="gd-ingreso-mensaje">{resultado.mensaje}</div>
+          <EstadoDeportistaBadge estado={c.estado} />
+        </div>
+      )}
+      {resultado.mensaje && <p className="resultado-mensaje">{resultado.mensaje}</p>}
+      <div className="resultado-datos">
+        <div>
+          <small>Plan</small>
+          <span>{c?.plan_nombre ?? '—'}</span>
+        </div>
+        <div>
+          <small>Vencimiento</small>
+          <span>{c?.fecha_vencimiento ? formatFecha(`${c.fecha_vencimiento}T12:00:00-05:00`) : '—'}</span>
+        </div>
+        <div>
+          <small>Hora</small>
+          <span>{formatHora(resultado.ocurrido_en)}</span>
+        </div>
       </div>
     </div>
   );
@@ -263,49 +276,20 @@ export const ControlIngresoPanel: React.FC<{
     Date.now() - new Date(estacion.ultima_descarga_ok).getTime() > MINUTOS_DATOS_VIEJOS * 60_000;
 
   return (
-    <div className="gd-ingreso">
-      <section className="gd-ingreso-principal">
-        {resumen?.reloj_retrocedio && (
-          <MensajeError>
-            La hora de este equipo es anterior a la del último registro. Revisa la fecha y la hora de Windows: los ingresos
-            se guardan con esa hora.
-          </MensajeError>
-        )}
-        {datosViejos && estacion.ultima_descarga_ok && (
-          <div className="gd-aviso" role="status">
-            <ShieldAlert size={18} style={{ flexShrink: 0 }} />
-            <span>
-              Sin conexión. Se decide con los datos de hace {haceCuanto(estacion.ultima_descarga_ok)} (
-              {formatFechaHora(estacion.ultima_descarga_ok)}). Un pago hecho después en la web aún no se ve aquí.
-            </span>
-          </div>
-        )}
-
-        <form onSubmit={alEnviar} className="gd-ingreso-form" noValidate>
-          <label htmlFor="gd-ingreso-campo" className="sr-only">
-            Documento o nombre del cliente
-          </label>
-          <div className="gd-ingreso-fila">
-            <input
-              id="gd-ingreso-campo"
-              ref={campo}
-              className="gd-ingreso-campo"
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder="Documento, nombre o QR del portal"
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              disabled={ocupado}
-            />
-            <Button type="submit" size="lg" isLoading={ocupado} disabled={texto.trim() === ''}>
-              Registrar ingreso
-            </Button>
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Control de ingreso</h1>
+          <p className="page-subtitle">Valida el acceso de cada persona y registra su salida</p>
+        </div>
+        <div className="page-actions">
+          <Button variant="secondary" leftIcon={<UserPlus size={16} />} disabled={ocupado} onClick={() => abrirNuevo(texto)}>
+            Nuevo cliente
+          </Button>
+          {puedeRegistrar && (
             <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              leftIcon={<Gift size={18} />}
+              variant="secondary"
+              leftIcon={<Gift size={16} />}
               disabled={ocupado}
               onClick={() => {
                 setMotivo('');
@@ -313,164 +297,203 @@ export const ControlIngresoPanel: React.FC<{
                 setCortesiaAbierta(true);
               }}
             >
-              Cortesía
+              Ingreso de cortesía
             </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="checkin-layout">
+        <div className="checkin-main">
+          {resumen?.reloj_retrocedio && (
+            <MensajeError>
+              La hora de este equipo es anterior a la del último registro. Revisa la fecha y la hora de Windows: los ingresos
+              se guardan con esa hora.
+            </MensajeError>
+          )}
+          {datosViejos && estacion.ultima_descarga_ok && (
+            <div className="gd-aviso" role="status">
+              <ShieldAlert size={18} style={{ flexShrink: 0 }} />
+              <span>
+                Sin conexión. Se decide con los datos de hace {haceCuanto(estacion.ultima_descarga_ok)} (
+                {formatFechaHora(estacion.ultima_descarga_ok)}). Un pago hecho después en la web aún no se ve aquí.
+              </span>
+            </div>
+          )}
+
+          <div className="checkin-hero">
+            <h2 className="checkin-hero-title">Registrar ingreso</h2>
+            <p className="checkin-hero-text">Escribe el documento del deportista</p>
+
+            <form onSubmit={alEnviar} className="checkin-form" noValidate>
+              <div className="checkin-input">
+                <Search size={20} />
+                <input
+                  id="gd-ingreso-campo"
+                  ref={campo}
+                  className="form-input"
+                  placeholder="Número de documento"
+                  aria-label="Documento"
+                  value={texto}
+                  onChange={(e) => setTexto(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoFocus
+                  disabled={ocupado}
+                />
+              </div>
+              <Button type="submit" variant="primary" isLoading={ocupado} disabled={texto.trim() === ''} rightIcon={<ArrowRight size={16} />}>
+                Validar acceso
+              </Button>
+            </form>
+
             {conLector && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                leftIcon={<Fingerprint size={18} />}
-                disabled={ocupado}
-                onClick={() => (huella?.lector === 'simulado' ? setHuellaSimulada(true) : ingresarConHuella())}
-              >
-                {ocupado && huella?.lector !== 'simulado' ? 'Pon el dedo…' : 'Huella'}
-              </Button>
+              <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  leftIcon={<Fingerprint size={16} />}
+                  disabled={ocupado}
+                  onClick={() => (huella?.lector === 'simulado' ? setHuellaSimulada(true) : ingresarConHuella())}
+                >
+                  {ocupado && huella?.lector !== 'simulado' ? 'Pon el dedo…' : 'Registrar con huella'}
+                </Button>
+              </div>
             )}
-            {puedeRegistrar && (
-              <Button type="button" variant="outline" size="lg" leftIcon={<UserPlus size={18} />} disabled={ocupado} onClick={() => abrirNuevo(texto)}>
-                Nuevo cliente
-              </Button>
+
+            {error && (
+              <div className="mensaje-fijo-wrap">
+                <MensajeError>{error}</MensajeError>
+              </div>
+            )}
+
+            {sugerencias.length > 0 && (
+              <div style={{ maxWidth: 520, margin: '14px auto 0' }}>
+                <ul className="gd-ingreso-sugerencias" aria-label="Clientes encontrados">
+                  {sugerencias.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" disabled={ocupado} onClick={() => registrarCliente(c.id)}>
+                        <span className="gd-ingreso-sugerencia-nombre">{c.nombre}</span>
+                        <span className="gd-ingreso-sugerencia-doc">{formatDocumento(c.tipo_documento, c.documento)}</span>
+                        <EstadoDeportistaBadge estado={c.estado} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {texto.trim().length >= 2 && sugerencias.length === 0 && !ocupado && (
+              <p className="gd-ingreso-pista">
+                Nadie coincide con “{texto.trim()}” en esta estación.
+                {puedeRegistrar && (
+                  <>
+                    {' '}
+                    <button type="button" className="gd-enlace" onClick={() => abrirNuevo(texto)}>Registrarlo como cliente nuevo</button>
+                  </>
+                )}
+              </p>
             )}
           </div>
-        </form>
 
-        {registrado && (
-          <div className="gd-aviso" role="status" style={{ alignItems: 'center' }}>
-            {registrado.foto && <img className="gd-ingreso-foto" style={{ width: 56, height: 56 }} src={registrado.foto} alt="" />}
-            <span style={{ flex: 1 }}>
-              <strong>{registrado.nombre}</strong> quedó registrado. Para que pueda entrar, véndele un plan o un pase de día.
-            </span>
-            {conLector && huella?.puede_registrar && (
-              <Button size="sm" variant="outline" leftIcon={<Fingerprint size={15} />} onClick={() => setClienteHuella({ id: registrado.id, nombre: registrado.nombre })}>
-                Registrar huella
-              </Button>
-            )}
-            {onCobrar && (
-              <Button size="sm" leftIcon={<CalendarPlus size={15} />} onClick={() => { onCobrar(registrado.id); setRegistrado(null); }}>
-                Venderle un plan
-              </Button>
-            )}
-            <button type="button" className="icon-btn ghost" aria-label="Cerrar aviso" onClick={() => setRegistrado(null)}>×</button>
-          </div>
-        )}
+          {registrado && (
+            <div className="gd-aviso" role="status" style={{ alignItems: 'center' }}>
+              {registrado.foto && <img className="gd-ingreso-foto" style={{ width: 56, height: 56, borderRadius: '50%' }} src={registrado.foto} alt="" />}
+              <span style={{ flex: 1 }}>
+                <strong>{registrado.nombre}</strong> quedó registrado. Para que pueda entrar, véndele un plan o un pase de día.
+              </span>
+              {conLector && huella?.puede_registrar && (
+                <Button size="sm" variant="outline" leftIcon={<Fingerprint size={15} />} onClick={() => setClienteHuella({ id: registrado.id, nombre: registrado.nombre })}>
+                  Registrar huella
+                </Button>
+              )}
+              {onCobrar && (
+                <Button size="sm" leftIcon={<CalendarPlus size={15} />} onClick={() => { onCobrar(registrado.id); setRegistrado(null); }}>
+                  Venderle un plan
+                </Button>
+              )}
+              <button type="button" className="icon-btn ghost" aria-label="Cerrar aviso" onClick={() => setRegistrado(null)}>×</button>
+            </div>
+          )}
 
-        {sugerencias.length > 0 && (
-          <ul className="gd-ingreso-sugerencias" aria-label="Clientes encontrados">
-            {sugerencias.map((c) => (
-              <li key={c.id}>
-                <button type="button" disabled={ocupado} onClick={() => registrarCliente(c.id)}>
-                  <span className="gd-ingreso-sugerencia-nombre">{c.nombre}</span>
-                  <span className="gd-ingreso-sugerencia-doc">{formatDocumento(c.tipo_documento, c.documento)}</span>
-                  <EstadoDeportistaBadge estado={c.estado} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {texto.trim().length >= 2 && sugerencias.length === 0 && !ocupado && (
-          <p className="gd-ingreso-pista">
-            Nadie coincide con “{texto.trim()}” en esta estación.
-            {puedeRegistrar && (
-              <>
-                {' '}
-                <button type="button" className="gd-enlace" onClick={() => abrirNuevo(texto)}>Registrarlo como cliente nuevo</button>
-              </>
-            )}
-          </p>
-        )}
+          {resultado && <ResultadoGrande resultado={resultado} />}
+          {resultado?.cliente && onCobrar && ['vencido', 'en_gracia', 'por_vencer', 'sin_membresia', 'cancelado'].includes(resultado.cliente.estado) && (
+            <Button
+              leftIcon={<CalendarPlus size={16} />}
+              onClick={() => onCobrar(resultado.cliente!.id)}
+            >
+              {resultado.cliente.estado === 'sin_membresia' || resultado.cliente.estado === 'cancelado' ? 'Venderle un plan' : 'Renovar membresía'}
+            </Button>
+          )}
+          {resultado?.cliente && conLector && huella?.puede_registrar && (
+            <Button
+              variant="outline"
+              leftIcon={<Fingerprint size={16} />}
+              onClick={() => setClienteHuella({ id: resultado.cliente!.id, nombre: resultado.cliente!.nombre })}
+            >
+              Registrar huella
+            </Button>
+          )}
+        </div>
 
-        {error && <MensajeError>{error}</MensajeError>}
-        {resultado && <ResultadoGrande resultado={resultado} />}
-        {resultado?.cliente && onCobrar && ['vencido', 'en_gracia', 'por_vencer', 'sin_membresia', 'cancelado'].includes(resultado.cliente.estado) && (
-          <Button
-            leftIcon={<CalendarPlus size={16} />}
-            style={{ marginTop: 12 }}
-            onClick={() => onCobrar(resultado.cliente!.id)}
-          >
-            {resultado.cliente.estado === 'sin_membresia' || resultado.cliente.estado === 'cancelado' ? 'Venderle un plan' : 'Renovar membresía'}
-          </Button>
-        )}
-        {resultado?.cliente && conLector && huella?.puede_registrar && (
-          <Button
-            variant="outline"
-            leftIcon={<Fingerprint size={16} />}
-            style={{ marginTop: 12, marginLeft: 8 }}
-            onClick={() => setClienteHuella({ id: resultado.cliente!.id, nombre: resultado.cliente!.nombre })}
-          >
-            Registrar huella
-          </Button>
-        )}
-        {!resultado && !error && sugerencias.length === 0 && (
-          <div className="gd-ingreso-espera">
-            <span className="gd-ingreso-espera-icono"><ScanLine size={34} /></span>
-            <strong>Listo para el siguiente ingreso</strong>
-            <p>Pasa el carné por el lector, escribe el documento o busca por nombre y presiona Enter.</p>
-          </div>
-        )}
-      </section>
-
-      <aside className="gd-ingreso-lateral" aria-label="Ingresos de hoy">
-        <h2 className="gd-titulo" style={{ fontSize: '1.05rem' }}>
-          Hoy en esta estación
-        </h2>
-        {errorResumen && <MensajeError>{errorResumen}</MensajeError>}
-        {!resumen && !errorResumen && <div className="skeleton" style={{ height: 160, borderRadius: 10 }} aria-busy="true" />}
-        {resumen && (
-          <>
-            <dl className="gd-ingreso-conteos">
-              <div>
-                <dt>Entraron</dt>
-                <dd>{resumen.abrieron + resumen.alertas}</dd>
+        <Card title="Hoy">
+          {errorResumen && <MensajeError>{errorResumen}</MensajeError>}
+          {!resumen && !errorResumen && <div className="skeleton" style={{ height: 120, borderRadius: 10 }} aria-busy="true" />}
+          {resumen && (
+            <>
+              <div className="checkin-stats">
+                <div className="checkin-stat">
+                  <small>Ingresos</small>
+                  <strong>{resumen.abrieron + resumen.alertas}</strong>
+                </div>
+                <div className="checkin-stat">
+                  <small>Con alerta</small>
+                  <strong>{resumen.alertas}</strong>
+                </div>
+                <div className="checkin-stat">
+                  <small>Negados</small>
+                  <strong>{resumen.negados}</strong>
+                </div>
+                <div className="checkin-stat">
+                  <small>Cortesías</small>
+                  <strong>{resumen.cortesias}</strong>
+                </div>
               </div>
-              <div>
-                <dt>Con alerta</dt>
-                <dd>{resumen.alertas}</dd>
-              </div>
-              <div>
-                <dt>Negados</dt>
-                <dd>{resumen.negados}</dd>
-              </div>
-              <div>
-                <dt>Cortesías</dt>
-                <dd>{resumen.cortesias}</dd>
-              </div>
-            </dl>
-            {resumen.items.length === 0 ? (
-              <p className="gd-ingreso-pista">Aún no hay ingresos registrados hoy.</p>
-            ) : (
-              <ul className="gd-ingreso-lista">
-                {resumen.items.map((i) => (
-                  <li key={i.id}>
-                    <span className="gd-ingreso-hora">{formatHora(i.ocurrido_en)}</span>
-                    <span className="gd-ingreso-quien" title={i.motivo_cortesia ?? i.mensaje}>
-                      {i.tipo === 'cortesia' ? `Cortesía: ${i.motivo_cortesia}` : i.deportista_nombre}
-                    </span>
-                    {i.tipo === 'ingreso' && <Badge variant={ETIQUETA_RESULTADO[i.resultado].variante}>{ETIQUETA_RESULTADO[i.resultado].texto}</Badge>}
-                    {i.envio !== 'aplicada' && (
-                      <span
-                        className={i.envio === 'error' ? 'gd-ingreso-envio gd-ingreso-envio-error' : 'gd-ingreso-envio'}
-                        title={
-                          i.envio === 'pendiente_revision'
-                            ? 'Subió y el Jefe debe revisarlo'
-                            : i.envio === 'error'
-                              ? 'El servidor no lo aceptó. Míralo en Pendientes'
-                              : 'Guardado en este equipo. Sube cuando haya conexión'
-                        }
-                      >
-                        <CloudUpload size={15} />
+              {resumen.items.length === 0 ? (
+                <p className="texto-vacio">Aún no hay ingresos registrados hoy.</p>
+              ) : (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                  {resumen.items.map((i) => (
+                    <li key={i.id} className="feed-item" title={i.motivo_cortesia ?? i.mensaje}>
+                      <span className="feed-hora">{formatHora(i.ocurrido_en)}</span>
+                      <span className="feed-nombre">
+                        {i.tipo === 'cortesia' ? `Cortesía: ${i.motivo_cortesia}` : i.deportista_nombre}
                       </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {resumen.total > resumen.items.length && (
-              <p className="gd-ingreso-pista">Se muestran los últimos {resumen.items.length} de {resumen.total}.</p>
-            )}
-          </>
-        )}
-      </aside>
+                      {i.tipo === 'ingreso' && <Badge variant={ETIQUETA_RESULTADO[i.resultado].variante}>{ETIQUETA_RESULTADO[i.resultado].texto}</Badge>}
+                      {i.envio !== 'aplicada' && (
+                        <span
+                          style={{ color: i.envio === 'error' ? 'var(--danger)' : 'var(--text-muted)', display: 'inline-flex' }}
+                          title={
+                            i.envio === 'pendiente_revision'
+                              ? 'Subió y el Jefe debe revisarlo'
+                              : i.envio === 'error'
+                                ? 'El servidor no lo aceptó. Míralo en Pendientes'
+                                : 'Guardado en este equipo. Sube cuando haya conexión'
+                          }
+                        >
+                          <CloudUpload size={15} />
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {resumen.total > resumen.items.length && (
+                <p className="texto-vacio" style={{ marginTop: 12 }}>Se muestran los últimos {resumen.items.length} de {resumen.total}.</p>
+              )}
+            </>
+          )}
+        </Card>
+      </div>
 
       <Modal
         isOpen={cortesiaAbierta}

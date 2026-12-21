@@ -9,6 +9,7 @@ import { MensajeError } from '../components/Piezas';
 import type { CuadreMensual } from '../types/caja.types';
 
 const pesos = (v: number | string) => formatCOP(Math.round(Number(v)));
+const resta = (v: number | string) => (Number(v) > 0 ? `−${formatCOP(Math.round(Number(v)))}` : formatCOP(0));
 const dia = (d: string) => formatFecha(`${d}T12:00:00-05:00`);
 
 /**
@@ -67,7 +68,7 @@ export const CuadreMensualPanel: React.FC = () => {
               <h3 className="gd-titulo" style={{ fontSize: '0.95rem' }}>Todo el gimnasio (igual que en la web)</h3>
               <dl className="gd-caja-cifras">
                 <div><dt>Ingresos</dt><dd>{pesos(s.ingresos)}</dd></div>
-                <div><dt>Gastos</dt><dd>−{pesos(s.gastos)}</dd></div>
+                <div><dt>Gastos</dt><dd>{resta(s.gastos)}</dd></div>
                 <div className="gd-caja-esperado"><dt>Resultado</dt><dd style={{ color: Number(s.resultado) < 0 ? 'var(--danger)' : undefined }}>{pesos(s.resultado)}</dd></div>
               </dl>
               {Object.keys(s.gastos_por_categoria).length > 0 && (
@@ -86,7 +87,7 @@ export const CuadreMensualPanel: React.FC = () => {
           )}
           {e && (
             <>
-              <h3 className="gd-titulo" style={{ fontSize: '0.95rem' }}>Solo esta estación</h3>
+              <h3 className="gd-titulo" style={{ fontSize: '0.95rem', marginTop: 18 }}>Solo esta estación</h3>
               {e.sin_subir > 0 && (
                 <div className="gd-aviso" role="status" style={{ marginBottom: 12 }}>
                   <CloudUpload size={16} style={{ flexShrink: 0 }} />
@@ -100,7 +101,7 @@ export const CuadreMensualPanel: React.FC = () => {
                   <div><dt>Turnos</dt><dd>{e.turnos}</dd></div>
                   <div><dt>Efectivo cobrado</dt><dd>{formatCOP(e.totales.ventas_efectivo + e.totales.membresias_efectivo)}</dd></div>
                   <div><dt>Otros medios</dt><dd>{formatCOP(e.totales.ventas_otro + e.totales.membresias_otro)}</dd></div>
-                  <div><dt>Egresos de caja</dt><dd>−{formatCOP(e.totales.egresos_efectivo)}</dd></div>
+                  <div><dt>Egresos de caja</dt><dd>{resta(e.totales.egresos_efectivo)}</dd></div>
                   {e.totales.por_metodo.map((p) => (
                     <div key={`${p.metodo}-${p.tipo_medio}`}><dt>{p.metodo}</dt><dd>{formatCOP(p.monto)}</dd></div>
                   ))}

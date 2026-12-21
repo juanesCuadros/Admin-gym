@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Badge } from '@web/components/ui/Badge';
 import { Button } from '@web/components/ui/Button';
+import { Card } from '@web/components/ui/Card';
+import { Table } from '@web/components/ui/Table';
+import { MensajeFijo } from '@web/components/estados/Estados';
 import { useToast } from '@web/contexts/ToastContext';
 import { FILAS_POR_PAGINA, formatFechaHora } from '@web/utils/formato';
 import { estacionService } from '../api/estacion.service';
@@ -108,144 +111,138 @@ export const PendientesPanel: React.FC<{ estacion: EstadoEstacion; onCerrar: () 
   const totalPaginas = datos ? Math.max(1, Math.ceil(datos.total / FILAS_POR_PAGINA)) : 1;
 
   return (
-    <section className="gd-panel">
-      <div className="gd-panel-encabezado">
-        <div>
-          <h2 className="gd-titulo" style={{ fontSize: '1.15rem' }}>
-            {historial ? 'Historial de sincronización' : 'Pendientes de sincronizar'}
-          </h2>
-          <p className="gd-subtitulo" style={{ margin: 0 }}>
-            Lo que haces aquí se guarda en este equipo y sube solo al servidor. Nada se borra.
-          </p>
-        </div>
-        <div className="gd-panel-acciones">
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<RefreshCw size={15} />}
-            isLoading={ocupado === 'sync' || estacion.sincronizando}
-            onClick={() => void accion('sync', sincronizarAhora, 'Sincronización iniciada')}
-          >
-            Sincronizar ahora
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setHistorial(!historial);
-              setPagina(0);
-            }}
-          >
-            {historial ? 'Ver solo pendientes' : 'Ver historial'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<ClipboardCopy size={15} />}
-            isLoading={ocupado === 'diagnostico'}
-            onClick={() =>
-              void accion(
-                'diagnostico',
-                async () => {
-                  const d = await estacionService.diagnostico();
-                  const texto = [
-                    `GymDesk ${d.version_app} · estación ${d.estacion ?? 'sin nombre'}`,
-                    d.cola ? `Cola: ${d.cola.por_enviar} por subir, ${d.cola.con_error} con error, ${d.cola.por_revisar} por revisar` : '',
-                    d.carpeta_registro ? `Registro: ${d.carpeta_registro}` : '',
-                    '',
-                    ...d.registro,
-                  ].join('\n');
-                  await navigator.clipboard.writeText(texto);
-                },
-                'Diagnóstico copiado: pégalo en el mensaje a soporte',
-              )
-            }
-          >
-            Copiar diagnóstico
-          </Button>
-          <Button variant="ghost" size="sm" leftIcon={<X size={15} />} onClick={onCerrar}>
-            Cerrar
-          </Button>
-        </div>
+    <div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', marginBottom: 16 }}>
+        <Button
+          variant="outline"
+          size="sm"
+          leftIcon={<RefreshCw size={15} />}
+          isLoading={ocupado === 'sync' || estacion.sincronizando}
+          onClick={() => void accion('sync', sincronizarAhora, 'Sincronización iniciada')}
+        >
+          Sincronizar ahora
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setHistorial(!historial);
+            setPagina(0);
+          }}
+        >
+          {historial ? 'Ver solo pendientes' : 'Ver historial'}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          leftIcon={<ClipboardCopy size={15} />}
+          isLoading={ocupado === 'diagnostico'}
+          onClick={() =>
+            void accion(
+              'diagnostico',
+              async () => {
+                const d = await estacionService.diagnostico();
+                const texto = [
+                  `GymDesk ${d.version_app} · estación ${d.estacion ?? 'sin nombre'}`,
+                  d.cola ? `Cola: ${d.cola.por_enviar} por subir, ${d.cola.con_error} con error, ${d.cola.por_revisar} por revisar` : '',
+                  d.carpeta_registro ? `Registro: ${d.carpeta_registro}` : '',
+                  '',
+                  ...d.registro,
+                ].join('\n');
+                await navigator.clipboard.writeText(texto);
+              },
+              'Diagnóstico copiado: pégalo en el mensaje a soporte',
+            )
+          }
+        >
+          Copiar diagnóstico
+        </Button>
+        <Button variant="ghost" size="sm" leftIcon={<X size={15} />} onClick={onCerrar}>
+          Cerrar
+        </Button>
       </div>
 
+      <p className="form-hint" style={{ marginTop: 0, marginBottom: 14 }}>
+        Lo que haces aquí se guarda en este equipo y sube solo al servidor. Nada se borra.
+      </p>
+
       {con_error > 0 && (
-        <MensajeError>
+        <MensajeFijo tono="error" style={{ marginBottom: 14 }}>
           {con_error === 1 ? 'Hay 1 operación que el servidor no aceptó.' : `Hay ${con_error} operaciones que el servidor no aceptó.`}{' '}
           Siguen guardadas en este equipo. Avisa a soporte; después de actualizar GymDesk puedes reintentarlas.
-        </MensajeError>
+        </MensajeFijo>
       )}
       {error && <MensajeError>{error}</MensajeError>}
 
-      {!datos && !error && <div className="skeleton" style={{ height: 180, borderRadius: 10, marginTop: 12 }} aria-busy="true" />}
+      {!datos && !error && <div className="skeleton" style={{ height: 180, borderRadius: 'var(--radius-lg)' }} aria-busy="true" />}
 
       {datos && datos.items.length === 0 && (
-        <div className="gd-vacio">
-          <CheckCircle2 size={28} color="var(--success)" />
-          <p style={{ margin: '8px 0 0' }}>{historial ? 'Esta estación aún no ha registrado nada.' : 'Todo está al día: no hay nada pendiente.'}</p>
-        </div>
+        <Card>
+          <div className="empty-state">
+            <div className="empty-state-icon">
+              <CheckCircle2 size={22} color="var(--success)" />
+            </div>
+            <div className="empty-state-title">{historial ? 'Sin historial todavía' : 'Todo está al día'}</div>
+            <p className="empty-state-text">
+              {historial ? 'Esta estación aún no ha registrado nada.' : 'No hay nada pendiente por subir.'}
+            </p>
+          </div>
+        </Card>
       )}
 
       {datos && datos.items.length > 0 && (
-        <>
-          <table className="gd-tabla" style={{ marginTop: 12 }}>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Qué</th>
-                <th>Quién</th>
-                <th>Estado</th>
-                <th>Nota</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {datos.items.map((item) => (
-                <tr key={item.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{formatFechaHora(item.ocurrida_en)}</td>
-                  <td>{(item.accion && ACCION[item.accion]) ?? item.accion ?? TIPO[item.tipo] ?? item.tipo}</td>
-                  <td>{item.staff_nombre ?? '—'}</td>
-                  <td>
-                    {item.estado === 'pendiente_revision' && item.resolucion ? (
-                      <Badge variant={item.resolucion === 'anular' ? 'danger' : 'success'}>{RESUELTA[item.resolucion] ?? 'Revisada'}</Badge>
-                    ) : (
-                      <Badge variant={ESTADO[item.estado].variante}>{ESTADO[item.estado].texto}</Badge>
-                    )}
-                  </td>
-                  <td className="gd-nota">{nota(item)}</td>
-                  <td>
-                    {item.estado === 'error' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        leftIcon={<RotateCcw size={14} />}
-                        isLoading={ocupado === item.id}
-                        disabled={ocupado !== null}
-                        onClick={() => void accion(item.id, () => estacionService.reintentarOperacion(item.id), 'Se volverá a enviar')}
-                      >
-                        Reintentar
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="gd-paginacion">
-            <span>
-              {datos.total} {datos.total === 1 ? 'registro' : 'registros'} · página {pagina + 1} de {totalPaginas}
-            </span>
-            <span style={{ display: 'flex', gap: 6 }}>
-              <Button variant="outline" size="sm" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>
-                Anterior
-              </Button>
-              <Button variant="outline" size="sm" disabled={pagina + 1 >= totalPaginas} onClick={() => setPagina(pagina + 1)}>
-                Siguiente
-              </Button>
-            </span>
-          </div>
-        </>
+        <Card>
+          <Table<ItemCola>
+            columns={[
+              {
+                header: 'Fecha',
+                width: '170px',
+                render: (item) => <span style={{ whiteSpace: 'nowrap' }}>{formatFechaHora(item.ocurrida_en)}</span>,
+              },
+              {
+                header: 'Qué',
+                render: (item) => (item.accion && ACCION[item.accion]) ?? item.accion ?? TIPO[item.tipo] ?? item.tipo,
+              },
+              { header: 'Quién', accessor: (item) => item.staff_nombre ?? '—' },
+              {
+                header: 'Estado',
+                width: '140px',
+                render: (item) =>
+                  item.estado === 'pendiente_revision' && item.resolucion ? (
+                    <Badge variant={item.resolucion === 'anular' ? 'danger' : 'success'}>{RESUELTA[item.resolucion] ?? 'Revisada'}</Badge>
+                  ) : (
+                    <Badge variant={ESTADO[item.estado].variante}>{ESTADO[item.estado].texto}</Badge>
+                  ),
+              },
+              {
+                header: 'Nota',
+                render: (item) => <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>{nota(item)}</span>,
+              },
+              {
+                header: '',
+                width: '120px',
+                align: 'right',
+                render: (item) =>
+                  item.estado === 'error' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<RotateCcw size={14} />}
+                      isLoading={ocupado === item.id}
+                      disabled={ocupado !== null}
+                      onClick={() => void accion(item.id, () => estacionService.reintentarOperacion(item.id), 'Se volverá a enviar')}
+                    >
+                      Reintentar
+                    </Button>
+                  ) : null,
+              },
+            ]}
+            data={datos.items}
+            keyExtractor={(item) => item.id}
+            pagination={{ currentPage: pagina + 1, totalPages: totalPaginas, onPageChange: (p) => setPagina(p - 1) }}
+          />
+        </Card>
       )}
-    </section>
+    </div>
   );
 };
