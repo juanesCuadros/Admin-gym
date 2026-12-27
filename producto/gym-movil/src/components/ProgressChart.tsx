@@ -1,483 +1,288 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, LayoutChangeEvent } from 'react-native';
-import Svg, {
-  Defs,
-  LinearGradient,
-  Stop,
-  Path,
-  Line,
-  Circle,
-  Text as SvgText,
-  Rect,
-} from 'react-native-svg';
+import { View, Text, StyleSheet, LayoutChangeEvent } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop, Path, Line, Circle, Text as SvgText, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { MedicionPortalItem } from '../api/client';
 import { useTheme } from '../theme/ThemeContext';
 
 export type ChartMetricKey = 'imc' | 'grasa_pct' | 'musculo_pct';
 
-interface MetricConfig {
-  key: ChartMetricKey;
-  label: string;
-  unit: string;
-  emptyHint: string;
-}
+const NOMBRES: Record<ChartMetricKey, string> = {
+  imc: 'IMC',
+  grasa_pct: '% grasa',
+  musculo_pct: '% músculo',
+};
 
-const METRICS: MetricConfig[] = [
-  {
-    key: 'imc',
-    label: 'IMC',
-    unit: '',
-    emptyHint: 'Requiere peso y estatura registrada para calcular el IMC.',
-  },
-  {
-    key: 'grasa_pct',
-    label: '% Grasa',
-    unit: '%',
-    emptyHint: 'Requiere peso, estatura y sexo (M/F) para estimar el % de grasa.',
-  },
-  {
-    key: 'musculo_pct',
-    label: '% Músculo',
-    unit: '%',
-    emptyHint: 'Requiere peso, estatura y sexo (M/F) para estimar el % de músculo.',
-  },
-];
+const PISTAS: Record<ChartMetricKey, string> = {
+  imc: 'Requiere peso y estatura registrada para calcular el IMC.',
+  grasa_pct: 'Requiere peso, estatura y sexo para estimar el % de grasa.',
+  musculo_pct: 'Requiere peso, estatura y sexo para estimar el % de músculo.',
+};
 
 export const calcularMusculoPct = (item: MedicionPortalItem): number | null => {
-  if (
-    item.masa_muscular === null ||
-    item.masa_muscular === undefined ||
-    item.peso === null ||
-    item.peso === undefined
-  ) {
-    return null;
-  }
+  if (item.masa_muscular == null || item.peso == null) return null;
   const muscKg = Number(item.masa_muscular);
   const pesoKg = Number(item.peso);
-  if (!Number.isFinite(muscKg) || !Number.isFinite(pesoKg) || pesoKg <= 0) {
-    return null;
-  }
+  if (!Number.isFinite(muscKg) || !Number.isFinite(pesoKg) || pesoKg <= 0) return null;
   return Number(((muscKg / pesoKg) * 100).toFixed(1));
 };
 
-const formatShortDate = (isoDate: string): string => {
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  const mIdx = Math.max(0, Math.min(11, parseInt(parts[1], 10) - 1));
-  return `${parts[2]} ${months[mIdx]}`;
+/** Valor de una métrica para una medición (o null si no se puede calcular). */
+export const valorMetrica = (item: MedicionPortalItem, metrica: ChartMetricKey): number | null => {
+  const crudo =
+    metrica === 'imc' ? item.imc : metrica === 'grasa_pct' ? item.grasa_pct : calcularMusculoPct(item);
+  if (crudo == null) return null;
+  const n = Number(crudo);
+  return Number.isFinite(n) ? n : null;
 };
 
-const clasificarImc = (imc: number): { label: string; color: string } => {
-  if (imc < 18.5) return { label: 'Bajo peso', color: '#38BDF8' };
-  if (imc < 25) return { label: 'Normal', color: '#10B981' };
-  if (imc < 30) return { label: 'Sobrepeso', color: '#F59E0B' };
-  return { label: 'Obesidad', color: '#EF4444' };
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaCorta = (iso: string): string => {
+  const p = iso.split('-');
+  if (p.length !== 3) return iso;
+  return `${Number(p[2])} ${MESES[Math.max(0, Math.min(11, Number(p[1]) - 1))]}`;
 };
+
+// Rangos del IMC (OMS). Los colores son fijos porque describen el rango, no el gimnasio.
+const RANGOS_IMC = [
+  { nombre: 'Bajo', desde: 15, hasta: 18.5, color: '#38BDF8' },
+  { nombre: 'Normal', desde: 18.5, hasta: 25, color: '#22C55E' },
+  { nombre: 'Sobrepeso', desde: 25, hasta: 30, color: '#F59E0B' },
+  { nombre: 'Obesidad', desde: 30, hasta: 40, color: '#EF4444' },
+];
 
 interface ProgressChartProps {
   historial: MedicionPortalItem[];
+  /** Métrica que se dibuja; la eligen las tarjetas de arriba en Mediciones. */
+  metrica: ChartMetricKey;
 }
 
-export const ProgressChart: React.FC<ProgressChartProps> = ({ historial }) => {
+/** Tarjeta con la evolución de una métrica y, para el IMC, la barra de rangos debajo. */
+export const ProgressChart: React.FC<ProgressChartProps> = ({ historial, metrica }) => {
   const { colors } = useTheme();
-  const [selectedMetric, setSelectedMetric] = useState<ChartMetricKey>('imc');
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const [chartWidth, setChartWidth] = useState<number>(300);
+  const [ancho, setAncho] = useState<number>(300);
+  const [seleccion, setSeleccion] = useState<number | null>(null);
 
-  const activeConfig = METRICS.find((m) => m.key === selectedMetric) || METRICS[0];
+  const puntos = useMemo(
+    () =>
+      [...historial]
+        .reverse()
+        .map((item) => ({ id: item.id, fecha: item.fecha, valor: valorMetrica(item, metrica) }))
+        .filter((p): p is { id: string; fecha: string; valor: number } => p.valor !== null),
+    [historial, metrica]
+  );
 
-  const points = useMemo(() => {
-    const ordered = [...historial].reverse();
-    return ordered
-      .map((item) => {
-        let rawVal: number | null = null;
-        if (selectedMetric === 'imc') {
-          rawVal = item.imc !== null && item.imc !== undefined ? Number(item.imc) : null;
-        } else if (selectedMetric === 'grasa_pct') {
-          rawVal = item.grasa_pct !== null && item.grasa_pct !== undefined ? Number(item.grasa_pct) : null;
-        } else {
-          rawVal = calcularMusculoPct(item);
-        }
-        if (rawVal === null || !Number.isFinite(rawVal)) return null;
-        return {
-          id: item.id,
-          fecha: item.fecha,
-          shortDate: formatShortDate(item.fecha),
-          value: Number(rawVal.toFixed(1)),
-        };
-      })
-      .filter((p): p is { id: string; fecha: string; shortDate: string; value: number } => p !== null);
-  }, [historial, selectedMetric]);
+  const alto = 150;
+  const padX = 14;
+  const padTop = 12;
+  const padBottom = 26;
+  const plotW = Math.max(60, ancho - padX * 2);
+  const plotH = alto - padTop - padBottom;
 
-  const effectiveIdx =
-    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < points.length
-      ? selectedIdx
-      : points.length - 1;
+  const { coords, linea, area } = useMemo(() => {
+    if (puntos.length === 0) return { coords: [], linea: '', area: '' };
+    const vals = puntos.map((p) => p.valor);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const margen = max - min < 1 ? 1 : (max - min) * 0.25;
+    const lo = min - margen;
+    const rango = Math.max(0.1, max + margen - lo);
+    const c = puntos.map((p, i) => ({
+      ...p,
+      i,
+      x: puntos.length === 1 ? padX + plotW / 2 : padX + (i / (puntos.length - 1)) * plotW,
+      y: padTop + plotH - ((p.valor - lo) / rango) * plotH,
+    }));
+    if (c.length < 2) return { coords: c, linea: '', area: '' };
+    const l = c.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    const base = (padTop + plotH).toFixed(1);
+    const a = `${l} L ${c[c.length - 1].x.toFixed(1)} ${base} L ${c[0].x.toFixed(1)} ${base} Z`;
+    return { coords: c, linea: l, area: a };
+  }, [puntos, plotW, plotH]);
 
-  const activePoint = effectiveIdx >= 0 ? points[effectiveIdx] : null;
-  const firstPoint = points.length > 0 ? points[0] : null;
-  const deltaFromStart =
-    activePoint && firstPoint && points.length > 1
-      ? Number((activePoint.value - firstPoint.value).toFixed(1))
-      : null;
+  const activo = seleccion !== null && seleccion < coords.length ? seleccion : coords.length - 1;
+  const ultimoImc = metrica === 'imc' && puntos.length ? puntos[puntos.length - 1].valor : null;
 
-  const handleLayout = (e: LayoutChangeEvent) => {
+  const onLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
-    if (w > 100) setChartWidth(w);
+    if (w > 100) setAncho(w);
   };
-
-  const chartHeight = 185;
-  const padLeft = 38;
-  const padRight = 18;
-  const padTop = 18;
-  const padBottom = 30;
-  const plotW = Math.max(60, chartWidth - padLeft - padRight);
-  const plotH = chartHeight - padTop - padBottom;
-
-  const { minVal, maxVal, coords, linePath, areaPath } = useMemo(() => {
-    if (points.length === 0) {
-      return { minVal: 0, maxVal: 0, coords: [], linePath: '', areaPath: '' };
-    }
-    const vals = points.map((p) => p.value);
-    const rawMin = Math.min(...vals);
-    const rawMax = Math.max(...vals);
-    const spread = rawMax - rawMin;
-    const pad = spread < 1 ? 2 : spread * 0.22;
-    const cMin = Math.max(0, Number((rawMin - pad).toFixed(1)));
-    const cMax = Number((rawMax + pad).toFixed(1));
-    const range = Math.max(0.1, cMax - cMin);
-
-    const mapped = points.map((p, idx) => {
-      const x =
-        points.length === 1
-          ? padLeft + plotW / 2
-          : padLeft + (idx / (points.length - 1)) * plotW;
-      const y = padTop + plotH - ((p.value - cMin) / range) * plotH;
-      return { ...p, x, y, idx };
-    });
-
-    if (mapped.length < 2) {
-      return { minVal: cMin, maxVal: cMax, coords: mapped, linePath: '', areaPath: '' };
-    }
-
-    const dLine = mapped
-      .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-      .join(' ');
-    const baselineY = (padTop + plotH).toFixed(1);
-    const dArea = `${dLine} L ${mapped[mapped.length - 1].x.toFixed(1)} ${baselineY} L ${mapped[0].x.toFixed(1)} ${baselineY} Z`;
-
-    return { minVal: cMin, maxVal: cMax, coords: mapped, linePath: dLine, areaPath: dArea };
-  }, [points, plotW, plotH]);
-
-  const midVal = Number(((minVal + maxVal) / 2).toFixed(1));
-  const imcBadge = selectedMetric === 'imc' && activePoint ? clasificarImc(activePoint.value) : null;
 
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      {/* Selector de Métrica: IMC | % Grasa | % Músculo */}
-      <View style={[styles.tabsRow, { backgroundColor: colors.surfaceSubtle }]}>
-        {METRICS.map((m) => {
-          const isSelected = m.key === selectedMetric;
-          return (
-            <TouchableOpacity
-              key={m.key}
-              style={[
-                styles.tabBtn,
-                isSelected && { backgroundColor: colors.primary },
-              ]}
-              onPress={() => {
-                setSelectedMetric(m.key);
-                setSelectedIdx(null);
-              }}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  { color: isSelected ? '#FFFFFF' : colors.textSecondary },
-                ]}
-              >
-                {m.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <Text style={[styles.titulo, { color: colors.text }]}>Evolución del {NOMBRES[metrica]}</Text>
 
-      {/* Cabecera del punto seleccionado */}
-      {activePoint ? (
-        <View style={styles.readoutRow}>
-          <View>
-            <Text style={[styles.readoutLabel, { color: colors.textSecondary }]}>
-              {activeConfig.label} · {activePoint.shortDate}
-            </Text>
-            <View style={styles.readoutValueRow}>
-              <Text style={[styles.readoutValue, { color: colors.text }]}>
-                {activePoint.value.toFixed(1)}
-                {activeConfig.unit}
-              </Text>
-              {imcBadge && (
-                <View style={[styles.imcPill, { backgroundColor: `${imcBadge.color}22` }]}>
-                  <Text style={[styles.imcPillText, { color: imcBadge.color }]}>{imcBadge.label}</Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {deltaFromStart !== null ? (
-            <View style={[styles.deltaBadge, { backgroundColor: colors.surfaceSubtle }]}>
-              <Ionicons
-                name={deltaFromStart >= 0 ? 'trending-up-outline' : 'trending-down-outline'}
-                size={15}
-                color={colors.accent}
-              />
-              <Text style={[styles.deltaText, { color: colors.text }]}>
-                {deltaFromStart > 0 ? `+${deltaFromStart}` : deltaFromStart}
-                {activeConfig.unit} vs inicio
-              </Text>
-            </View>
-          ) : (
-            <View style={[styles.deltaBadge, { backgroundColor: colors.surfaceSubtle }]}>
-              <Text style={[styles.deltaText, { color: colors.textSecondary }]}>Punto base</Text>
-            </View>
-          )}
-        </View>
-      ) : null}
-
-      {/* Lienzo SVG */}
-      <View onLayout={handleLayout} style={styles.chartContainer}>
-        {points.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Ionicons name="analytics-outline" size={28} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>Sin datos para {activeConfig.label}</Text>
-            <Text style={[styles.emptyHint, { color: colors.textSecondary }]}>{activeConfig.emptyHint}</Text>
+      <View onLayout={onLayout} style={styles.lienzo}>
+        {puntos.length === 0 ? (
+          <View style={styles.vacio}>
+            <Ionicons name="analytics-outline" size={26} color={colors.textMuted} />
+            <Text style={[styles.vacioTexto, { color: colors.textMuted }]}>{PISTAS[metrica]}</Text>
           </View>
         ) : (
-          <Svg width={chartWidth} height={chartHeight}>
+          <Svg width={ancho} height={alto}>
             <Defs>
               <LinearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor={colors.primary} stopOpacity="0.38" />
-                <Stop offset="100%" stopColor={colors.primary} stopOpacity="0.02" />
+                <Stop offset="0%" stopColor={colors.primary} stopOpacity="0.22" />
+                <Stop offset="100%" stopColor={colors.primary} stopOpacity="0" />
               </LinearGradient>
             </Defs>
 
-            {/* Líneas guía horizontales */}
-            {[
-              { y: padTop, val: maxVal },
-              { y: padTop + plotH / 2, val: midVal },
-              { y: padTop + plotH, val: minVal },
-            ].map((g, i) => (
-              <React.Fragment key={i}>
-                <Line
-                  x1={padLeft}
-                  y1={g.y}
-                  x2={padLeft + plotW}
-                  y2={g.y}
-                  stroke="rgba(255,255,255,0.08)"
-                  strokeDasharray="4,4"
-                  strokeWidth="1"
-                />
-                <SvgText
-                  x={padLeft - 6}
-                  y={g.y + 4}
-                  fontSize="10"
-                  fill={colors.textMuted}
-                  textAnchor="end"
-                >
-                  {g.val.toFixed(1)}
-                </SvgText>
-              </React.Fragment>
-            ))}
+            <Line x1={padX} y1={padTop + plotH} x2={padX + plotW} y2={padTop + plotH} stroke={colors.border} strokeWidth="1" />
 
-            {/* Si solo hay 1 medición, dibujar línea base punteada en su nivel */}
             {coords.length === 1 && (
               <Line
-                x1={padLeft}
+                x1={padX}
                 y1={coords[0].y}
-                x2={padLeft + plotW}
+                x2={padX + plotW}
                 y2={coords[0].y}
-                stroke={colors.primary}
-                strokeDasharray="5,5"
-                strokeOpacity="0.55"
-                strokeWidth="1.5"
+                stroke={colors.border}
+                strokeDasharray="4,5"
+                strokeWidth="1"
               />
             )}
 
-            {/* Área y línea de evolución cuando hay 2+ registros */}
-            {areaPath ? <Path d={areaPath} fill="url(#areaGrad)" /> : null}
-            {linePath ? (
-              <Path
-                d={linePath}
-                fill="none"
-                stroke={colors.primary}
-                strokeWidth="2.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            {area ? <Path d={area} fill="url(#areaGrad)" /> : null}
+            {linea ? (
+              <Path d={linea} fill="none" stroke={colors.primary} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
             ) : null}
 
-            {/* Etiquetas de fechas en eje X (inicio, medio opcional, fin) */}
-            {coords.map((pt, idx) => {
-              const showLabel =
-                coords.length <= 5 ||
-                idx === 0 ||
-                idx === coords.length - 1 ||
-                idx === Math.floor(coords.length / 2);
-              if (!showLabel) return null;
-              return (
+            {coords.map((p) => {
+              const mostrar = coords.length <= 5 || p.i === 0 || p.i === coords.length - 1 || p.i === activo;
+              return mostrar ? (
                 <SvgText
-                  key={`lbl-${pt.id}`}
-                  x={pt.x}
-                  y={chartHeight - 8}
-                  fontSize="10"
-                  fill={idx === effectiveIdx ? colors.text : colors.textMuted}
-                  fontWeight={idx === effectiveIdx ? '700' : '400'}
+                  key={`f-${p.id}`}
+                  x={p.x}
+                  y={alto - 6}
+                  fontSize="11"
+                  fill={p.i === activo ? colors.text : colors.textMuted}
+                  fontWeight={p.i === activo ? '700' : '400'}
                   textAnchor="middle"
                 >
-                  {pt.shortDate}
+                  {fechaCorta(p.fecha)}
                 </SvgText>
-              );
+              ) : null;
             })}
 
-            {/* Puntos interactivos */}
-            {coords.map((pt) => {
-              const isSelected = pt.idx === effectiveIdx;
+            {coords.map((p) => {
+              const sel = p.i === activo;
               return (
-                <React.Fragment key={pt.id}>
-                  {isSelected && (
-                    <Circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r="9"
-                      fill={colors.primary}
-                      fillOpacity="0.25"
-                    />
-                  )}
+                <React.Fragment key={p.id}>
+                  {sel && <Circle cx={p.x} cy={p.y} r="10" fill={colors.primary} fillOpacity="0.15" />}
                   <Circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={isSelected ? '5.5' : '4'}
-                    fill={isSelected ? colors.accent : colors.surface}
+                    cx={p.x}
+                    cy={p.y}
+                    r={sel ? '5' : '3.5'}
+                    fill={sel ? colors.primary : colors.surface}
                     stroke={colors.primary}
-                    strokeWidth="2.5"
+                    strokeWidth="2"
                   />
-                  {/* Zona táctil amplia para seleccionar punto en iPhone/Android */}
-                  <Rect
-                    x={pt.x - 18}
-                    y={padTop}
-                    width={36}
-                    height={plotH}
-                    fill="transparent"
-                    onPress={() => setSelectedIdx(pt.idx)}
-                  />
+                  <Rect x={p.x - 18} y={padTop} width={36} height={plotH} fill="transparent" onPress={() => setSeleccion(p.i)} />
                 </React.Fragment>
               );
             })}
+
+            {coords[activo] && coords.length > 1 && (
+              <SvgText
+                x={Math.min(Math.max(coords[activo].x, padX + 16), padX + plotW - 16)}
+                y={Math.max(coords[activo].y - 12, 10)}
+                fontSize="11"
+                fontWeight="700"
+                fill={colors.text}
+                textAnchor="middle"
+              >
+                {coords[activo].valor.toFixed(1).replace('.', ',')}
+              </SvgText>
+            )}
           </Svg>
         )}
       </View>
 
-      {points.length === 1 && (
-        <Text style={[styles.singlePointHint, { color: colors.textMuted }]}>
-          Registra una nueva medición para trazar tu curva de evolución en el gimnasio.
-        </Text>
+      {puntos.length === 1 && (
+        <Text style={[styles.pista, { color: colors.textMuted }]}>Con tu próxima medición verás tu evolución.</Text>
       )}
+
+      {ultimoImc !== null && <EscalaImc valor={ultimoImc} />}
+    </View>
+  );
+};
+
+/** Barra con los cuatro rangos del IMC y un marcador en el valor actual. */
+const EscalaImc: React.FC<{ valor: number }> = ({ valor }) => {
+  const { colors } = useTheme();
+  const min = RANGOS_IMC[0].desde;
+  const max = RANGOS_IMC[RANGOS_IMC.length - 1].hasta;
+  const pos = Math.max(0, Math.min(1, (valor - min) / (max - min)));
+  const actual = RANGOS_IMC.find((r) => valor >= r.desde && valor < r.hasta) || (valor < min ? RANGOS_IMC[0] : RANGOS_IMC[3]);
+  return (
+    <View style={[styles.escala, { borderTopColor: colors.border }]}>
+      <View>
+        <View style={styles.escalaBarras}>
+          {RANGOS_IMC.map((r, i) => (
+            <View
+              key={r.nombre}
+              style={[
+                styles.escalaTramo,
+                {
+                  flex: r.hasta - r.desde,
+                  backgroundColor: r.color,
+                  opacity: r === actual ? 1 : 0.3,
+                  borderTopLeftRadius: i === 0 ? 4 : 0,
+                  borderBottomLeftRadius: i === 0 ? 4 : 0,
+                  borderTopRightRadius: i === RANGOS_IMC.length - 1 ? 4 : 0,
+                  borderBottomRightRadius: i === RANGOS_IMC.length - 1 ? 4 : 0,
+                },
+              ]}
+            />
+          ))}
+        </View>
+        <View
+          style={[
+            styles.escalaMarcador,
+            { left: `${Math.round(pos * 1000) / 10}%` as `${number}%`, backgroundColor: colors.surface, borderColor: colors.text },
+          ]}
+        />
+      </View>
+      <View style={styles.escalaNombres}>
+        {RANGOS_IMC.map((r) => (
+          <Text
+            key={r.nombre}
+            style={[
+              styles.escalaNombre,
+              {
+                flex: r.hasta - r.desde,
+                color: r === actual ? colors.text : colors.textMuted,
+                fontWeight: r === actual ? '800' : '500',
+              },
+            ]}
+            numberOfLines={1}
+          >
+            {r.nombre}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 18,
+  card: { borderRadius: 18, borderWidth: 1, padding: 16, marginTop: 12 },
+  titulo: { fontSize: 14, fontWeight: '700' },
+  lienzo: { width: '100%', minHeight: 150, justifyContent: 'center', marginTop: 8 },
+  vacio: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16, gap: 8 },
+  vacioTexto: { fontSize: 12, textAlign: 'center', lineHeight: 18 },
+  pista: { fontSize: 12, textAlign: 'center', marginTop: 2 },
+  escala: { borderTopWidth: 1, marginTop: 12, paddingTop: 14 },
+  escalaBarras: { flexDirection: 'row', gap: 2 },
+  escalaTramo: { height: 8 },
+  escalaMarcador: {
+    position: 'absolute',
+    top: -4,
+    width: 16,
+    height: 16,
+    marginLeft: -8,
+    borderRadius: 8,
+    borderWidth: 3,
   },
-  tabsRow: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 14,
-  },
-  tabBtn: {
-    flex: 1,
-    height: 36,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  readoutRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  readoutLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  readoutValueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
-  },
-  readoutValue: {
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  imcPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  imcPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  deltaBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  deltaText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chartContainer: {
-    width: '100%',
-    minHeight: 185,
-    justifyContent: 'center',
-  },
-  emptyBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 28,
-    paddingHorizontal: 16,
-    gap: 6,
-  },
-  emptyTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  emptyHint: {
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  singlePointHint: {
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 4,
-  },
+  escalaNombres: { flexDirection: 'row', gap: 2, marginTop: 8 },
+  escalaNombre: { fontSize: 10, textAlign: 'center' },
 });

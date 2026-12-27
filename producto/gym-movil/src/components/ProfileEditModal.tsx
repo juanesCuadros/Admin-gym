@@ -1,23 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  Modal,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator,
-  Image,
-} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
 import { extractApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
+import { AvisoError, BotonPrimario, Campo, Etiqueta, HojaModal, Segmentado } from './ui';
+
+const SEXOS = [
+  { key: 'M', label: 'Masculino' },
+  { key: 'F', label: 'Femenino' },
+  { key: 'otro', label: 'Otro' },
+] as const;
 
 interface ProfileEditModalProps {
   visible: boolean;
@@ -121,7 +116,7 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({ visible, onC
 
       const saved = await subirFotoPerfil(manipulated.base64);
       const kb = (saved.bytes_size / 1024).toFixed(1);
-      setPhotoBadge(`Foto optimizada y guardada (${kb} KB WebP)`);
+      setPhotoBadge(`Foto guardada (${kb} KB)`);
     } catch (err: any) {
       setErrorMsg(extractApiError(err, 'No se pudo subir la foto de perfil.'));
     } finally {
@@ -189,269 +184,122 @@ export const ProfileEditModal: React.FC<ProfileEditModalProps> = ({ visible, onC
 
   const initial = (perfil?.nombre || 'A').charAt(0).toUpperCase();
 
+  const BotonFoto: React.FC<{ icono: keyof typeof Ionicons.glyphMap; texto: string; onPress: () => void }> = ({
+    icono,
+    texto,
+    onPress,
+  }) => (
+    <TouchableOpacity
+      disabled={uploadingPhoto}
+      onPress={onPress}
+      style={[styles.fotoBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+    >
+      <Ionicons name={icono} size={15} color={colors.textSecondary} />
+      <Text style={[styles.fotoBtnTexto, { color: colors.text }]}>{texto}</Text>
+    </TouchableOpacity>
+  );
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.overlay}
-      >
-        <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Editar mi perfil</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {/* Sección de Foto de Perfil */}
-            <View style={[styles.photoSection, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-              <View style={styles.avatarContainer}>
-                {avatarDataUrl ? (
-                  <Image source={{ uri: avatarDataUrl }} style={styles.avatarImg} />
-                ) : (
-                  <View style={[styles.avatarFallback, { backgroundColor: colors.primary }]}>
-                    <Text style={styles.avatarInitial}>{initial}</Text>
-                  </View>
-                )}
-                {uploadingPhoto && (
-                  <View style={styles.avatarLoadingOverlay}>
-                    <ActivityIndicator color="#FFFFFF" />
-                  </View>
-                )}
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.photoTitle, { color: colors.text }]}>Foto de perfil</Text>
-                <Text style={[styles.photoSub, { color: colors.textSecondary }]}>
-                  Se comprime automáticamente a formato liviano WebP.
-                </Text>
-
-                <View style={styles.photoActionsRow}>
-                  <TouchableOpacity
-                    disabled={uploadingPhoto}
-                    onPress={() => handlePickImage('library')}
-                    style={[styles.photoBtn, { backgroundColor: colors.primary }]}
-                  >
-                    <Ionicons name="images-outline" size={14} color="#FFFFFF" />
-                    <Text style={styles.photoBtnText}>Galería</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    disabled={uploadingPhoto}
-                    onPress={() => handlePickImage('camera')}
-                    style={[styles.photoBtnOutline, { borderColor: colors.borderLight }]}
-                  >
-                    <Ionicons name="camera-outline" size={14} color={colors.text} />
-                    <Text style={[styles.photoBtnOutlineText, { color: colors.text }]}>Cámara</Text>
-                  </TouchableOpacity>
-
-                  {avatarDataUrl && (
-                    <TouchableOpacity
-                      disabled={uploadingPhoto}
-                      onPress={handleRemovePhoto}
-                      style={styles.removePhotoBtn}
-                    >
-                      <Ionicons name="trash-outline" size={16} color={colors.error} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                {photoBadge && (
-                  <Text style={[styles.photoBadgeText, { color: colors.accent }]}>{photoBadge}</Text>
-                )}
-              </View>
+    <HojaModal
+      visible={visible}
+      titulo="Editar perfil"
+      onCerrar={onClose}
+      pie={<BotonPrimario texto="Guardar cambios" onPress={handleSaveProfile} cargando={savingData} />}
+    >
+      {/* Foto de perfil */}
+      <View style={styles.fotoFila}>
+        <View style={styles.avatarContainer}>
+          {avatarDataUrl ? (
+            <Image source={{ uri: avatarDataUrl }} style={styles.avatarImg} />
+          ) : (
+            <View style={[styles.avatarImg, styles.avatarFallback, { backgroundColor: colors.surfaceSubtle }]}>
+              <Text style={[styles.avatarInitial, { color: colors.textSecondary }]}>{initial}</Text>
             </View>
-
-            {errorMsg && (
-              <View style={[styles.errorBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-                <Ionicons name="alert-circle-outline" size={18} color={colors.error} />
-                <Text style={[styles.errorText, { color: colors.error }]}>{errorMsg}</Text>
-              </View>
-            )}
-
-            {/* Datos de identificación (solo lectura) */}
-            <View style={styles.readonlyRow}>
-              <View style={[styles.readonlyChip, { backgroundColor: colors.surfaceSubtle }]}>
-                <Text style={[styles.readonlyLabel, { color: colors.textMuted }]}>Documento</Text>
-                <Text style={[styles.readonlyVal, { color: colors.textSecondary }]}>
-                  {perfil?.documento || '—'}
-                </Text>
-              </View>
-              <View style={[styles.readonlyChip, { flex: 1.5, backgroundColor: colors.surfaceSubtle }]}>
-                <Text style={[styles.readonlyLabel, { color: colors.textMuted }]}>Correo</Text>
-                <Text style={[styles.readonlyVal, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {perfil?.correo || '—'}
-                </Text>
-              </View>
+          )}
+          {uploadingPhoto && (
+            <View style={styles.avatarLoadingOverlay}>
+              <ActivityIndicator color="#FFFFFF" />
             </View>
-
-            {/* Campos editables */}
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Nombre completo *</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                value={nombre}
-                onChangeText={setNombre}
-                placeholder="Tu nombre completo"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Teléfono celular</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                value={telefono}
-                onChangeText={setTelefono}
-                keyboardType="phone-pad"
-                placeholder="Ej. 3001234567"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Sexo</Text>
-              <View style={styles.sexRow}>
-                {(
-                  [
-                    { key: 'M', label: 'Masculino' },
-                    { key: 'F', label: 'Femenino' },
-                    { key: 'otro', label: 'Otro' },
-                  ] as const
-                ).map((opt) => {
-                  const active = sexo === opt.key;
-                  return (
-                    <TouchableOpacity
-                      key={opt.key}
-                      onPress={() => setSexo(opt.key)}
-                      style={[
-                        styles.sexBtn,
-                        {
-                          backgroundColor: active ? colors.primary : colors.surfaceSubtle,
-                          borderColor: active ? colors.primary : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.sexBtnText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.row2}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Nacimiento</Text>
-                <TextInput
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                  value={fechaNacimiento}
-                  onChangeText={(t) => setFechaNacimiento(formatBirthDate(t))}
-                  keyboardType="number-pad"
-                  maxLength={10}
-                  placeholder="AAAA-MM-DD"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Estatura (cm)</Text>
-                <TextInput
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                  value={alturaCm}
-                  onChangeText={setAlturaCm}
-                  keyboardType="decimal-pad"
-                  placeholder="Ej. 172"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </View>
-            </View>
-
-            <View style={[styles.fieldGroup, { marginTop: 12, marginBottom: 18 }]}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Contacto de emergencia</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                value={acudiente}
-                onChangeText={setAcudiente}
-                placeholder="Nombre de acudiente o familiar"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-
-            <TouchableOpacity
-              style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: savingData ? 0.7 : 1 }]}
-              onPress={handleSaveProfile}
-              disabled={savingData}
-            >
-              {savingData ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                  <Text style={styles.saveBtnText}>Guardar cambios</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          </ScrollView>
+          )}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+
+        <View style={{ flex: 1, gap: 8 }}>
+          <View style={styles.fotoAcciones}>
+            <BotonFoto icono="images-outline" texto="Galería" onPress={() => handlePickImage('library')} />
+            <BotonFoto icono="camera-outline" texto="Cámara" onPress={() => handlePickImage('camera')} />
+          </View>
+          {avatarDataUrl && !uploadingPhoto && (
+            <TouchableOpacity onPress={handleRemovePhoto} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}>
+              <Text style={[styles.quitarFoto, { color: colors.textMuted }]}>Quitar foto</Text>
+            </TouchableOpacity>
+          )}
+          {photoBadge && <Text style={[styles.fotoNota, { color: colors.success }]}>{photoBadge}</Text>}
+        </View>
+      </View>
+
+      {/* Datos que no se pueden cambiar */}
+      <View style={[styles.soloLectura, { borderColor: colors.border }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Etiqueta>Documento</Etiqueta>
+          <Text style={[styles.soloLecturaValor, { color: colors.text }]}>{perfil?.documento || '—'}</Text>
+        </View>
+        <View style={{ flex: 1.5, minWidth: 0 }}>
+          <Etiqueta>Correo</Etiqueta>
+          <Text style={[styles.soloLecturaValor, { color: colors.text }]} numberOfLines={1}>
+            {perfil?.correo || '—'}
+          </Text>
+        </View>
+      </View>
+
+      {errorMsg && <AvisoError texto={errorMsg} style={{ marginBottom: 14 }} />}
+
+      <View style={styles.campos}>
+        <Campo etiqueta="Nombre completo" value={nombre} onChangeText={setNombre} placeholder="Tu nombre completo" />
+        <Campo
+          etiqueta="Celular"
+          value={telefono}
+          onChangeText={setTelefono}
+          keyboardType="phone-pad"
+          placeholder="Ej. 3001234567"
+        />
+        <View>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Sexo</Text>
+          <Segmentado opciones={SEXOS} valor={sexo} onCambio={setSexo} />
+        </View>
+        <View style={styles.row2}>
+          <Campo
+            etiqueta="Nacimiento"
+            value={fechaNacimiento}
+            onChangeText={(t) => setFechaNacimiento(formatBirthDate(t))}
+            keyboardType="number-pad"
+            maxLength={10}
+            placeholder="AAAA-MM-DD"
+          />
+          <Campo
+            etiqueta="Estatura (cm)"
+            value={alturaCm}
+            onChangeText={setAlturaCm}
+            keyboardType="decimal-pad"
+            placeholder="Ej. 172"
+          />
+        </View>
+        <Campo
+          etiqueta="Contacto de emergencia"
+          value={acudiente}
+          onChangeText={setAcudiente}
+          placeholder="Nombre de acudiente o familiar"
+        />
+      </View>
+    </HojaModal>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.68)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    padding: 20,
-    paddingBottom: 34,
-    maxHeight: '92%',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  title: { fontSize: 19, fontWeight: '800' },
-  closeBtn: { padding: 4 },
-  photoSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginBottom: 14,
-  },
-  avatarContainer: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  avatarImg: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-  },
-  avatarFallback: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarInitial: { color: '#FFFFFF', fontSize: 28, fontWeight: '800' },
+  fotoFila: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  avatarContainer: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden' },
+  avatarImg: { width: 64, height: 64, borderRadius: 32 },
+  avatarFallback: { justifyContent: 'center', alignItems: 'center' },
+  avatarInitial: { fontSize: 24, fontWeight: '800' },
   avatarLoadingOverlay: {
     position: 'absolute',
     top: 0,
@@ -462,89 +310,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  photoTitle: { fontSize: 14, fontWeight: '700' },
-  photoSub: { fontSize: 11, marginTop: 2, lineHeight: 15 },
-  photoActionsRow: {
+  fotoAcciones: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  fotoBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-  },
-  photoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    height: 32,
-    borderRadius: 8,
-  },
-  photoBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  photoBtnOutline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    height: 32,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  photoBtnOutlineText: { fontSize: 12, fontWeight: '600' },
-  removePhotoBtn: {
-    width: 32,
-    height: 32,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  photoBadgeText: { fontSize: 11, fontWeight: '700', marginTop: 6 },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 12,
-    gap: 8,
-  },
-  errorText: { fontSize: 13, flex: 1 },
-  readonlyRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  readonlyChip: {
-    flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  readonlyLabel: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
-  readonlyVal: { fontSize: 12, fontWeight: '600', marginTop: 2 },
-  fieldGroup: { marginBottom: 12 },
-  label: {
-    fontSize: 11,
-    fontWeight: '700',
-    marginBottom: 5,
-    textTransform: 'uppercase',
-  },
-  input: {
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 11,
+    gap: 6,
+    height: 34,
     paddingHorizontal: 12,
-    fontSize: 15,
-  },
-  sexRow: { flexDirection: 'row', gap: 8 },
-  sexBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 10,
+    borderRadius: 17,
     borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
-  sexBtnText: { fontSize: 12, fontWeight: '700' },
-  row2: { flexDirection: 'row', gap: 10 },
-  saveBtn: {
-    height: 48,
-    borderRadius: 12,
+  fotoBtnTexto: { fontSize: 13, fontWeight: '700' },
+  quitarFoto: { fontSize: 12, fontWeight: '700' },
+  fotoNota: { fontSize: 12, fontWeight: '600' },
+  soloLectura: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    gap: 16,
+    marginVertical: 18,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
   },
-  saveBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  soloLecturaValor: { fontSize: 14, marginTop: 4 },
+  campos: { gap: 14 },
+  label: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  row2: { flexDirection: 'row', gap: 12 },
 });

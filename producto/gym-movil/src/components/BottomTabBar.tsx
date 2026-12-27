@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
+import { Presionable, Rebote } from './animaciones';
 
 // Solo lo que existe va en la barra (regla de VISION-Y-FASES: lo que no está se oculta, no se muestra
 // "en construcción"). Clases queda fuera por decisión de Juan.
@@ -13,21 +14,14 @@ interface BottomNavItem {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
-  enabled: boolean;
 }
 
 const BOTTOM_NAV_ITEMS: BottomNavItem[] = [
-  { key: 'inicio', label: 'Inicio', icon: 'home-outline', activeIcon: 'home', enabled: true },
-  { key: 'rutina', label: 'Rutina', icon: 'barbell-outline', activeIcon: 'barbell', enabled: true },
-  { key: 'qr', label: 'Mi QR', icon: 'qr-code-outline', activeIcon: 'qr-code', enabled: true },
-  { key: 'mediciones', label: 'Mediciones', icon: 'scale-outline', activeIcon: 'scale', enabled: true },
-  {
-    key: 'asistencias',
-    label: 'Asistencias',
-    icon: 'checkmark-done-circle-outline',
-    activeIcon: 'checkmark-done-circle',
-    enabled: true,
-  },
+  { key: 'inicio', label: 'Inicio', icon: 'home-outline', activeIcon: 'home' },
+  { key: 'rutina', label: 'Rutina', icon: 'barbell-outline', activeIcon: 'barbell' },
+  { key: 'qr', label: 'Mi QR', icon: 'qr-code-outline', activeIcon: 'qr-code' },
+  { key: 'mediciones', label: 'Mediciones', icon: 'trending-up-outline', activeIcon: 'trending-up' },
+  { key: 'asistencias', label: 'Asistencias', icon: 'checkmark-circle-outline', activeIcon: 'checkmark-circle' },
 ];
 
 interface BottomTabBarProps {
@@ -35,6 +29,7 @@ interface BottomTabBarProps {
   onSelectTab: (tab: MainTabKey) => void;
 }
 
+/** Barra inferior. «Mi QR» va al centro, en un botón redondo con el color del gimnasio: es lo que más se usa. */
 export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectTab }) => {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -52,16 +47,31 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
     >
       {BOTTOM_NAV_ITEMS.map((item) => {
         const isActive = activeTab === item.key;
-        const tintColor = isActive ? colors.primary : colors.textSecondary;
+        const labelStyle = [
+          styles.navLabel,
+          { color: isActive ? colors.text : colors.textMuted, fontWeight: isActive ? ('700' as const) : ('500' as const) },
+        ];
 
-        if (!item.enabled) {
+        if (item.key === 'qr') {
           return (
-            <View key={item.key} style={styles.navItem}>
-              <Ionicons name={item.icon} size={22} color={tintColor} />
-              <Text style={[styles.navLabel, { color: tintColor }]} numberOfLines={1}>
+            <Presionable
+              key={item.key}
+              style={styles.navItem}
+              escala={0.92}
+              onPress={() => onSelectTab(item.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
+              accessibilityLabel="Mi QR de entrada"
+            >
+              <View style={[styles.qrBoton, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
+                <Rebote activo={isActive}>
+                  <Ionicons name="qr-code" size={24} color={colors.onPrimary} />
+                </Rebote>
+              </View>
+              <Text style={labelStyle} numberOfLines={1}>
                 {item.label}
               </Text>
-            </View>
+            </Presionable>
           );
         }
 
@@ -71,16 +81,17 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
             style={styles.navItem}
             activeOpacity={0.75}
             onPress={() => onSelectTab(item.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
           >
-            {isActive && <View style={[styles.activeIndicator, { backgroundColor: colors.primary }]} />}
-            <Ionicons name={isActive ? item.activeIcon : item.icon} size={22} color={tintColor} />
-            <Text
-              style={[
-                styles.navLabel,
-                { color: tintColor, fontWeight: isActive ? '700' : '500' },
-              ]}
-              numberOfLines={1}
-            >
+            <Rebote activo={isActive}>
+              <Ionicons
+                name={isActive ? item.activeIcon : item.icon}
+                size={22}
+                color={isActive ? colors.primary : colors.textMuted}
+              />
+            </Rebote>
+            <Text style={labelStyle} numberOfLines={1}>
               {item.label}
             </Text>
           </TouchableOpacity>
@@ -93,24 +104,25 @@ export const BottomTabBar: React.FC<BottomTabBarProps> = ({ activeTab, onSelectT
 const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row',
+    alignItems: 'flex-end',
     borderTopWidth: 1,
-    paddingTop: 10,
-    paddingHorizontal: 6,
+    paddingTop: 8,
+    paddingHorizontal: 4,
   },
   navItem: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     gap: 4,
-    position: 'relative',
   },
-  activeIndicator: {
-    position: 'absolute',
-    top: -10,
-    width: 26,
-    height: 3,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
+  qrBoton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 4,
+    marginTop: -26,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   navLabel: {
     fontSize: 11,

@@ -5,7 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,9 @@ import {
 } from '../api/client';
 import { useTheme } from '../theme/ThemeContext';
 import { BottomTabBar, MainTabKey } from '../components/BottomTabBar';
+import { Aparecer, Esqueleto, EsqueletoLista, EsqueletoTarjeta } from '../components/animaciones';
+import { AvisoError, Etiqueta, FilaLista, IconoCaja, Seccion, Tarjeta, Titulo } from '../components/ui';
+import { fechaCorta } from '../utils/formato';
 
 interface AttendanceScreenProps {
   onSelectTab: (tab: MainTabKey) => void;
@@ -56,6 +59,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onSelectTab 
 
   const [data, setData] = useState<AsistenciasPortalResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [actualizando, setActualizando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const cargarAsistencias = useCallback(async () => {
@@ -153,15 +157,6 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onSelectTab 
     return r;
   }, [calendarCells]);
 
-  const monthAttendedCount = useMemo(() => {
-    const prefix = `${viewYear}-${String(viewMonth).padStart(2, '0')}-`;
-    let count = 0;
-    attendedDatesSet.forEach((d) => {
-      if (d.startsWith(prefix)) count += 1;
-    });
-    return count;
-  }, [attendedDatesSet, viewYear, viewMonth]);
-
   const goPrevMonth = () => {
     setSelectedDate(null);
     if (viewMonth === 1) {
@@ -202,87 +197,114 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onSelectTab 
   const formatMetodo = (m: string) => {
     if (m === 'huella') return 'Huella dactilar';
     if (m === 'documento' || m === 'manual') return 'Recepción';
+    if (m === 'qr') return 'Entrada con QR';
     return m;
   };
 
+  const horaBonita = (h: string) => {
+    // "18:05" o "18:05:12" → "6:05 p. m."
+    const [hh, mm] = h.split(':').map(Number);
+    if (Number.isNaN(hh) || Number.isNaN(mm)) return h;
+    const h12 = hh % 12 === 0 ? 12 : hh % 12;
+    return `${h12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'a. m.' : 'p. m.'}`;
+  };
+
+  const etiquetaDia = (iso: string) => (iso === todayIso ? 'Hoy' : fechaCorta(iso));
+
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
-          <Text style={[styles.headerKicker, { color: colors.accent }]}>CONSTANCIA</Text>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Mis Asistencias</Text>
-        </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={actualizando}
+            onRefresh={async () => {
+              setActualizando(true);
+              await cargarAsistencias();
+              setActualizando(false);
+            }}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
+          />
+        }
+      >
+        <Titulo>Mis asistencias</Titulo>
 
         {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color={colors.primary} />
+          <View accessibilityLabel="Cargando tus asistencias">
+            <View style={styles.kpiRow}>
+              {[0, 1].map((i) => (
+                <View key={i} style={[styles.kpi, styles.kpiEsqueleto, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Esqueleto alto={40} ancho={40} radio={12} />
+                  <View style={{ flex: 1 }}>
+                    <Esqueleto alto={10} ancho="60%" />
+                    <Esqueleto alto={18} ancho="45%" style={{ marginTop: 8 }} />
+                  </View>
+                </View>
+              ))}
+            </View>
+            <EsqueletoTarjeta lineas={6} alto={320} style={{ marginTop: 12 }} />
+            <EsqueletoLista filas={3} style={{ marginTop: 24 }} />
           </View>
         ) : error ? (
-          <View style={[styles.errorBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-            <Ionicons name="alert-circle-outline" size={20} color={colors.error} />
-            <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
-          </View>
+          <AvisoError texto={error} />
         ) : (
-          <>
-            {/* Resumen superior */}
+          <Aparecer>
+            {/* Resumen */}
             <View style={styles.kpiRow}>
-              <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Este mes</Text>
-                <Text style={[styles.kpiValue, { color: colors.primary }]}>
-                  {data?.asistencias_mes_actual ?? 0}{' '}
-                  <Text style={styles.kpiUnit}>
-                    {data?.asistencias_mes_actual === 1 ? 'día' : 'días'}
+              <Tarjeta style={styles.kpi}>
+                <IconoCaja icono="calendar-outline" />
+                <View style={{ flex: 1 }}>
+                  <Etiqueta>Este mes</Etiqueta>
+                  <Text style={[styles.kpiValor, { color: colors.text }]}>
+                    {data?.asistencias_mes_actual ?? 0}
+                    <Text style={[styles.kpiUnidad, { color: colors.textSecondary }]}>
+                      {data?.asistencias_mes_actual === 1 ? ' día' : ' días'}
+                    </Text>
                   </Text>
-                </Text>
-              </View>
-
-              <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Total histórico</Text>
-                <Text style={[styles.kpiValue, { color: colors.accent }]}>
-                  {data?.asistencias_totales ?? 0}{' '}
-                  <Text style={styles.kpiUnit}>visitas</Text>
-                </Text>
-              </View>
+                </View>
+              </Tarjeta>
+              <Tarjeta style={styles.kpi}>
+                <IconoCaja icono="checkmark-circle-outline" />
+                <View style={{ flex: 1 }}>
+                  <Etiqueta>En total</Etiqueta>
+                  <Text style={[styles.kpiValor, { color: colors.text }]}>
+                    {data?.asistencias_totales ?? 0}
+                    <Text style={[styles.kpiUnidad, { color: colors.textSecondary }]}>
+                      {data?.asistencias_totales === 1 ? ' visita' : ' visitas'}
+                    </Text>
+                  </Text>
+                </View>
+              </Tarjeta>
             </View>
 
-            {/* Calendario Mensual con marca de asistencia */}
-            <View style={[styles.calendarCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {/* Selector de mes */}
+            {/* Calendario del mes */}
+            <Tarjeta style={{ marginTop: 12 }}>
               <View style={styles.monthHeader}>
                 <TouchableOpacity
                   onPress={goPrevMonth}
-                  style={[styles.monthNavBtn, { backgroundColor: colors.surfaceSubtle }]}
+                  accessibilityLabel="Mes anterior"
+                  style={[styles.monthNavBtn, { borderColor: colors.border }]}
                 >
-                  <Ionicons name="chevron-back" size={18} color={colors.text} />
+                  <Ionicons name="chevron-back" size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
 
-                <View style={{ alignItems: 'center' }}>
-                  <Text style={[styles.monthTitle, { color: colors.text }]}>
-                    {MONTH_NAMES[viewMonth - 1]} {viewYear}
-                  </Text>
-                  <Text style={[styles.monthSub, { color: colors.textSecondary }]}>
-                    {monthAttendedCount}{' '}
-                    {monthAttendedCount === 1 ? 'día asistido' : 'días asistidos'}
-                  </Text>
-                </View>
+                <Text style={[styles.monthTitle, { color: colors.text }]}>
+                  {MONTH_NAMES[viewMonth - 1]} {viewYear}
+                </Text>
 
                 <TouchableOpacity
                   onPress={goNextMonth}
                   disabled={isCurrentOrFutureMonth}
-                  style={[
-                    styles.monthNavBtn,
-                    {
-                      backgroundColor: colors.surfaceSubtle,
-                      opacity: isCurrentOrFutureMonth ? 0.35 : 1,
-                    },
-                  ]}
+                  accessibilityLabel="Mes siguiente"
+                  style={[styles.monthNavBtn, { borderColor: colors.border, opacity: isCurrentOrFutureMonth ? 0.35 : 1 }]}
                 >
-                  <Ionicons name="chevron-forward" size={18} color={colors.text} />
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
 
-              {/* Cabecera L M M J V S D */}
-              <View style={styles.weekdaysRow}>
+              <View style={styles.weekRow}>
                 {WEEKDAYS.map((wd, idx) => (
                   <View key={idx} style={styles.weekdayCell}>
                     <Text style={[styles.weekdayText, { color: colors.textMuted }]}>{wd}</Text>
@@ -290,136 +312,85 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onSelectTab 
                 ))}
               </View>
 
-              {/* Filas de días */}
+              <Aparecer key={`${viewYear}-${viewMonth}`} desde="nada" duracion={180}>
               {rows.map((row, rIdx) => (
                 <View key={`row-${rIdx}`} style={styles.weekRow}>
                   {row.map((cell) => {
                     if (cell.type === 'empty') {
                       return <View key={cell.key} style={styles.dayCell} />;
                     }
-
                     const isSelected = selectedDate === cell.iso;
-
                     return (
                       <TouchableOpacity
                         key={cell.key}
                         activeOpacity={0.75}
                         disabled={cell.isFuture}
-                        onPress={() =>
-                          setSelectedDate((prev) => (prev === cell.iso ? null : cell.iso))
-                        }
-                        style={[
-                          styles.dayCell,
-                          cell.attended && {
-                            backgroundColor: `${colors.primary}22`,
-                            borderColor: `${colors.primary}66`,
-                            borderWidth: 1,
-                          },
-                          cell.isToday &&
-                            !cell.attended && {
-                              borderColor: colors.borderLight,
-                              borderWidth: 1,
-                            },
-                          isSelected && {
-                            borderColor: colors.accent,
-                            borderWidth: 1.5,
-                          },
-                          cell.isFuture && { opacity: 0.3 },
-                        ]}
+                        onPress={() => setSelectedDate((prev) => (prev === cell.iso ? null : cell.iso))}
+                        style={styles.dayCell}
                       >
-                        <Text
+                        <View
                           style={[
-                            styles.dayNumber,
-                            {
-                              color: cell.attended
-                                ? colors.text
-                                : cell.isToday
-                                ? colors.primary
-                                : colors.textSecondary,
-                              fontWeight: cell.attended || cell.isToday ? '800' : '500',
-                            },
+                            styles.dayCircle,
+                            cell.attended && { backgroundColor: colors.primarySoft },
+                            cell.isToday && { borderWidth: 1.5, borderColor: colors.primary },
+                            isSelected && !cell.isToday && { borderWidth: 1.5, borderColor: colors.text },
+                            cell.isFuture && { opacity: 0.4 },
                           ]}
                         >
-                          {cell.day}
-                        </Text>
-
-                        {/* Pequeña marca indicando que asistió al gimnasio */}
-                        <View style={styles.markSlot}>
-                          {cell.attended ? (
-                            <View style={[styles.attendedDot, { backgroundColor: colors.accent }]} />
-                          ) : cell.isToday ? (
-                            <View style={[styles.todayDot, { borderColor: colors.primary }]} />
-                          ) : null}
+                          <Text
+                            style={[
+                              styles.dayNumber,
+                              {
+                                color: cell.isToday ? colors.primary : cell.attended ? colors.text : colors.textSecondary,
+                                fontWeight: cell.attended || cell.isToday ? '800' : '500',
+                              },
+                            ]}
+                          >
+                            {cell.day}
+                          </Text>
                         </View>
                       </TouchableOpacity>
                     );
                   })}
                 </View>
               ))}
+              </Aparecer>
 
-              {/* Leyenda */}
-              <View style={[styles.legendRow, { borderTopColor: colors.border }]}>
-                <View style={styles.legendItem}>
-                  <View style={[styles.attendedDot, { backgroundColor: colors.accent }]} />
-                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>
-                    Asistió al gimnasio
-                  </Text>
-                </View>
-                <View style={styles.legendItem}>
-                  <View style={[styles.todayDot, { borderColor: colors.primary }]} />
-                  <Text style={[styles.legendText, { color: colors.textSecondary }]}>Hoy</Text>
-                </View>
-              </View>
-
-              {/* Detalle al tocar un día */}
               {selectedDate && (
                 <View style={[styles.dayDetailBox, { backgroundColor: colors.surfaceSubtle }]}>
                   <Ionicons
                     name={selectedDayLogs.length > 0 ? 'checkmark-circle' : 'calendar-clear-outline'}
                     size={18}
-                    color={selectedDayLogs.length > 0 ? colors.accent : colors.textMuted}
+                    color={selectedDayLogs.length > 0 ? colors.success : colors.textMuted}
                   />
                   <Text style={[styles.dayDetailText, { color: colors.text }]}>
                     {selectedDayLogs.length > 0
-                      ? `${selectedDate} · Ingreso registrado a las ${selectedDayLogs[0].hora_local} (${formatMetodo(selectedDayLogs[0].metodo)})`
-                      : `${selectedDate} · Sin registro de asistencia este día`}
+                      ? `${etiquetaDia(selectedDate)} · Entró a las ${horaBonita(selectedDayLogs[0].hora_local)} (${formatMetodo(selectedDayLogs[0].metodo)})`
+                      : `${etiquetaDia(selectedDate)} · Sin ingreso este día`}
                   </Text>
                 </View>
               )}
-            </View>
+            </Tarjeta>
 
             {/* Últimos ingresos */}
-            <Text style={[styles.sectionHeading, { color: colors.text }]}>Ingresos recientes</Text>
+            <Seccion>Ingresos recientes</Seccion>
             {validHistory.length === 0 ? (
-              <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Ionicons name="footsteps-outline" size={26} color={colors.textMuted} />
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  Aún no hay ingresos registrados
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                  Cada vez que ingreses a tu gimnasio, el día quedará marcado automáticamente en tu calendario.
-                </Text>
-              </View>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Todavía no hay ingresos. Cada vez que entres al gimnasio quedará marcado en el calendario.
+              </Text>
             ) : (
-              validHistory.slice(0, 15).map((item) => (
-                <View
-                  key={item.id}
-                  style={[styles.logItem, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                >
-                  <View style={[styles.logIcon, { backgroundColor: `${colors.accent}20` }]}>
-                    <Ionicons name="checkmark" size={16} color={colors.accent} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.logDate, { color: colors.text }]}>{item.fecha_local}</Text>
-                    <Text style={[styles.logMeta, { color: colors.textSecondary }]}>
-                      Vía {formatMetodo(item.metodo)}
-                    </Text>
-                  </View>
-                  <Text style={[styles.logTime, { color: colors.accent }]}>{item.hora_local}</Text>
-                </View>
-              ))
+              <Tarjeta style={styles.lista}>
+                {validHistory.slice(0, 15).map((item, i, arr) => (
+                  <FilaLista
+                    key={item.id}
+                    titulo={`${etiquetaDia(item.fecha_local)}, ${horaBonita(item.hora_local)}`}
+                    detalle={formatMetodo(item.metodo)}
+                    ultima={i === arr.length - 1}
+                  />
+                ))}
+              </Tarjeta>
             )}
-          </>
+          </Aparecer>
         )}
       </ScrollView>
 
@@ -431,136 +402,41 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onSelectTab 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 28 },
-  header: { marginBottom: 18 },
-  headerKicker: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  headerTitle: { fontSize: 23, fontWeight: '800', marginTop: 2 },
-  centerBox: { paddingVertical: 60, alignItems: 'center' },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 12,
-    gap: 8,
-  },
-  errorText: { fontSize: 13, flex: 1 },
-  kpiRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
-  kpiCard: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-  },
-  kpiLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
-  kpiValue: { fontSize: 22, fontWeight: '800', marginTop: 4 },
-  kpiUnit: { fontSize: 13, fontWeight: '600' },
-  calendarCard: {
-    borderWidth: 1,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 22,
-  },
+  kpiRow: { flexDirection: 'row', gap: 12 },
+  kpi: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  kpiEsqueleto: { borderWidth: 1, borderRadius: 18 },
+  kpiValor: { fontSize: 20, fontWeight: '800', marginTop: 2 },
+  kpiUnidad: { fontSize: 13, fontWeight: '600' },
   monthHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   monthNavBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   monthTitle: { fontSize: 16, fontWeight: '800' },
-  monthSub: { fontSize: 12, marginTop: 2 },
-  weekdaysRow: {
-    flexDirection: 'row',
-    marginBottom: 6,
-  },
-  weekdayCell: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  weekdayText: { fontSize: 11, fontWeight: '700' },
-  weekRow: {
-    flexDirection: 'row',
-    gap: 4,
-    marginBottom: 5,
-  },
-  dayCell: {
-    flex: 1,
-    height: 44,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  weekRow: { flexDirection: 'row', marginBottom: 4 },
+  weekdayCell: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  weekdayText: { fontSize: 11, fontWeight: '600' },
+  dayCell: { flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' },
+  dayCircle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   dayNumber: { fontSize: 13 },
-  markSlot: {
-    height: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  attendedDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  todayDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    borderWidth: 1.5,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 20,
-    borderTopWidth: 1,
-    paddingTop: 12,
-    marginTop: 10,
-  },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendText: { fontSize: 12 },
   dayDetailBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginTop: 12,
-    padding: 10,
-    borderRadius: 10,
-  },
-  dayDetailText: { fontSize: 12, flex: 1, fontWeight: '500' },
-  sectionHeading: { fontSize: 16, fontWeight: '700', marginBottom: 12 },
-  emptyCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 22,
-    alignItems: 'center',
-    gap: 6,
-  },
-  emptyTitle: { fontSize: 14, fontWeight: '700' },
-  emptySub: { fontSize: 12, textAlign: 'center', lineHeight: 18 },
-  logItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
     padding: 12,
-    marginBottom: 8,
-    gap: 10,
+    borderRadius: 12,
   },
-  logIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logDate: { fontSize: 14, fontWeight: '700' },
-  logMeta: { fontSize: 12, marginTop: 1 },
-  logTime: { fontSize: 13, fontWeight: '800' },
+  dayDetailText: { fontSize: 13, flex: 1 },
+  emptyText: { fontSize: 13, lineHeight: 19 },
+  lista: { paddingVertical: 0 },
 });
-
