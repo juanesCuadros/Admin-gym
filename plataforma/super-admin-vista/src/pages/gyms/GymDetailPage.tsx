@@ -51,6 +51,7 @@ import { parseApiError } from '@/services/api/errorHandler';
 import { Payment } from '@/types/payment.types';
 import { SubscriptionResponse, CredentialsIssuanceResponse } from '@/types/gym.types';
 import { AuditLog } from '@/types/audit.types';
+import { etiquetaAccion } from '@/utils/auditoria';
 import {
   Building2,
   DollarSign,
@@ -472,15 +473,9 @@ export const GymDetailPage: React.FC = () => {
       header: 'Acción',
       render: (a) => (
         <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--font-size-xs)',
-            padding: '2px 8px',
-            borderRadius: 'var(--radius-xs)',
-            backgroundColor: 'var(--color-bg-subtle)',
-          }}
+          title={a.accion}
         >
-          {a.accion}
+          {etiquetaAccion(a.accion)}
         </span>
       ),
     },
@@ -495,10 +490,10 @@ export const GymDetailPage: React.FC = () => {
     },
     {
       id: 'hash',
-      header: 'Hash SHA-256',
+      header: 'Hash',
       render: (a) => (
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-tertiary)' }}>
-          {a.hash_actual.substring(0, 10)}…{a.hash_actual.substring(a.hash_actual.length - 6)}
+        <span title={a.hash_actual} style={{ fontFamily: 'var(--font-code)', fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}>
+          {a.hash_actual.substring(0, 8)}…
         </span>
       ),
     },
@@ -780,8 +775,8 @@ export const GymDetailPage: React.FC = () => {
       {/* Tab 1: Ficha General */}
       {activeTab === 'general' && (
         <ContentSection
-          title="Datos de la Organización"
-          subtitle="Información institucional, ubicación física y presencia digital del tenant."
+          title="Datos del gimnasio"
+          subtitle="Identidad, ubicación y redes."
           actions={
             !isEditingGeneral ? (
               <Button variant="secondary" size="sm" onClick={() => setIsEditingGeneral(true)}>
@@ -807,7 +802,7 @@ export const GymDetailPage: React.FC = () => {
         >
           <form onSubmit={handleSaveGeneral}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
-              <FormField label="Nombre Comercial" required error={formErrors.nombre}>
+              <FormField label="Nombre comercial" required error={formErrors.nombre}>
                 <TextInput
                   value={nombre}
                   onChange={(e) => {
@@ -825,8 +820,8 @@ export const GymDetailPage: React.FC = () => {
               </FormField>
 
               <FormField
-                label="Subdominio en la Red"
-                helperText="El subdominio es estrictamente inmutable tras la creación por seguridad multi-tenant (RF-08)."
+                label="Subdominio"
+                helperText="El subdominio no se puede cambiar después de crear el gimnasio."
               >
                 <TextInput
                   value={gym.subdominio}
@@ -873,7 +868,7 @@ export const GymDetailPage: React.FC = () => {
               </FormField>
 
               <FormField
-                label="Dirección de la Sede"
+                label="Dirección de la sede"
                 error={formErrors.direccion}
                 helperText={!formErrors.direccion ? 'Debe incluir nomenclatura y numeración (ej. Carrera 15 # 85-30).' : undefined}
               >
@@ -894,7 +889,7 @@ export const GymDetailPage: React.FC = () => {
                 />
               </FormField>
 
-              <FormField label="Teléfono de Contacto" error={formErrors.telefono}>
+              <FormField label="Teléfono de contacto" error={formErrors.telefono}>
                 <TextInput
                   value={telefono}
                   onChange={(e) => {
@@ -912,7 +907,7 @@ export const GymDetailPage: React.FC = () => {
                 />
               </FormField>
 
-              <FormField label="Correo Institucional" error={formErrors.correo}>
+              <FormField label="Correo institucional" error={formErrors.correo}>
                 <TextInput
                   type="email"
                   value={correo}
@@ -931,7 +926,7 @@ export const GymDetailPage: React.FC = () => {
                 />
               </FormField>
 
-              <FormField label="WhatsApp Comercial" error={formErrors.whatsapp}>
+              <FormField label="WhatsApp comercial" error={formErrors.whatsapp}>
                 <TextInput
                   value={whatsapp}
                   onChange={(e) => {
@@ -960,7 +955,7 @@ export const GymDetailPage: React.FC = () => {
                 gap: '20px',
               }}
             >
-              <FormField label="URL del Logo" error={formErrors.logoUrl || formErrors.logo_url}>
+              <FormField label="URL del logo" error={formErrors.logoUrl || formErrors.logo_url}>
                 <TextInput
                   value={logoUrl}
                   onChange={(e) => {
@@ -978,7 +973,7 @@ export const GymDetailPage: React.FC = () => {
                 />
               </FormField>
 
-              <FormField label="URL del Banner" error={formErrors.bannerUrl || formErrors.banner_url}>
+              <FormField label="URL del banner" error={formErrors.bannerUrl || formErrors.banner_url}>
                 <TextInput
                   value={bannerUrl}
                   onChange={(e) => {
@@ -1033,7 +1028,7 @@ export const GymDetailPage: React.FC = () => {
               </FormField>
             </div>
 
-            <FormField label="Descripción de la Marca" error={formErrors.descripcion} style={{ marginTop: '16px' }}>
+            <FormField label="Descripción de la marca" error={formErrors.descripcion} style={{ marginTop: '16px' }}>
               <TextInput
                 value={descripcion}
                 onChange={(e) => {
@@ -1057,8 +1052,8 @@ export const GymDetailPage: React.FC = () => {
       {activeTab === 'jefe' && (
         <div>
           <ContentSection
-            title="Cuenta del Dueño / Administrador Principal (Jefe)"
-            subtitle="Responsable legal del tenant en la plataforma con privilegios de gestión completa."
+            title="Cuenta del Jefe"
+            subtitle="Dueño o administrador principal del gimnasio, con acceso completo a su Sistema Web."
             actions={
               esCancelado ? undefined : (
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -1069,7 +1064,7 @@ export const GymDetailPage: React.FC = () => {
                     onClick={() => setIsChangeEmailOpen(true)}
                     leftIcon={<Mail size={15} />}
                   >
-                    Cambiar correo (RF-29)
+                    Cambiar correo
                   </Button>
                 )}
                 <Button
@@ -1078,7 +1073,7 @@ export const GymDetailPage: React.FC = () => {
                   onClick={handleResendCredentials}
                   leftIcon={<Send size={15} />}
                 >
-                  Reenviar Credenciales (RF-13)
+                  Reenviar credenciales
                 </Button>
                 <Button
                   variant="primary"
@@ -1086,7 +1081,7 @@ export const GymDetailPage: React.FC = () => {
                   onClick={handleRegenerateCredentials}
                   leftIcon={<KeyRound size={15} />}
                 >
-                  Regenerar Clave Temporal (RF-12)
+                  Regenerar clave temporal
                 </Button>
               </div>
               )
@@ -1274,8 +1269,8 @@ export const GymDetailPage: React.FC = () => {
 
       {activeTab === 'actividad' && (
         <ContentSection
-          title="Trazabilidad Criptográfica Específica (RF-07 / RF-25)"
-          subtitle="Historial inmutable de operaciones de escritura sobre este tenant encadenadas en SHA-256."
+          title="Actividad"
+          subtitle="Cambios hechos sobre este gimnasio. Ningún registro se puede editar ni borrar."
           noPadding
         >
           <DataTable

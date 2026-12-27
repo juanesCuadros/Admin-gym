@@ -23,6 +23,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({ children, actions, style }
         marginBottom: '16px',
         ...style,
       }}
+      className="filter-bar"
     >
       <div
         style={{

@@ -98,6 +98,7 @@ export function DataTable<T>({
         width: '100%',
         ...style,
       }}
+      className="data-table"
     >
       <div style={{ overflowX: 'auto', width: '100%' }}>
         <table style={{ width: '100%', minWidth: '600px', borderCollapse: 'collapse' }}>
@@ -105,7 +106,6 @@ export function DataTable<T>({
             <tr
               style={{
                 borderBottom: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-bg-subtle)',
               }}
             >
               {columns.map((col) => {
@@ -117,8 +117,8 @@ export function DataTable<T>({
                     style={{
                       padding: '12px 16px',
                       fontSize: 'var(--font-size-xs)',
-                      fontWeight: 'var(--font-weight-semibold)',
-                      color: isSorted ? 'var(--color-action)' : 'var(--color-text-secondary)',
+                      fontWeight: 'var(--font-weight-regular)',
+                      color: isSorted ? 'var(--color-action)' : 'var(--color-text-tertiary)',
                       textAlign: col.align || 'left',
                       width: col.width,
                       cursor: col.sortable ? 'pointer' : 'default',
@@ -168,7 +168,7 @@ export function DataTable<T>({
               </tr>
             ) : sortedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} style={{ padding: '24px 16px' }}>
+                <td colSpan={columns.length} style={{ padding: '8px 16px' }}>
                   <EmptyState
                     title={emptyTitle}
                     description={emptyDescription}

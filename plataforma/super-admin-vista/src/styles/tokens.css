@@ -1,20 +1,20 @@
-/* Apple Human Interface Guidelines Design Tokens for GymDesk Super-Admin */
+/* Tokens de diseño del Super Admin GymDesk — acento naranja, tipografía Manrope */
 
 :root {
   color-scheme: light;
   /* Color System — Light Mode (Default) */
-  --color-bg-canvas: #F5F5F7;
+  --color-bg-canvas: #F7F7F5;
   --color-bg-primary: #FFFFFF;
-  --color-bg-secondary: #F5F5F7;
-  --color-bg-tertiary: #E5E5EA;
+  --color-bg-secondary: #F7F7F5;
+  --color-bg-tertiary: #ECECE8;
   --color-bg-card: #FFFFFF;
   --color-bg-subtle: rgba(0, 0, 0, 0.03);
   --color-bg-overlay: rgba(0, 0, 0, 0.4);
 
-  --color-text-primary: #1C1C1E;
-  --color-text-secondary: #6C6C70;
-  --color-text-tertiary: #8E8E93;
-  --color-text-quaternary: #C7C7CC;
+  --color-text-primary: #1C1C1A;
+  --color-text-secondary: #5F5F59;
+  --color-text-tertiary: #7A7A73;
+  --color-text-quaternary: #C9C9C2;
   --color-text-inverse: #FFFFFF;
 
   --color-border: rgba(0, 0, 0, 0.08);
@@ -23,23 +23,24 @@
   --color-border-hover: rgba(0, 0, 0, 0.2);
 
   /* Semantic Colors */
-  --color-action: #007AFF;
-  --color-action-hover: #0062CC;
-  --color-action-active: #0051A8;
-  --color-action-light: rgba(0, 122, 255, 0.1);
-  --color-action-focus: rgba(0, 122, 255, 0.35);
+  --color-action: #C2410C;
+  --color-action-hover: #9A3412;
+  --color-action-active: #7C2D12;
+  --color-action-light: rgba(194, 65, 12, 0.09);
+  --color-action-focus: rgba(194, 65, 12, 0.3);
+  --color-action-muted: #F3C9AE;
 
-  --color-success: #34C759;
-  --color-success-hover: #2DA84A;
-  --color-success-light: rgba(52, 199, 89, 0.12);
+  --color-success: #15803D;
+  --color-success-hover: #166534;
+  --color-success-light: rgba(21, 128, 61, 0.1);
 
-  --color-warning: #FF9500;
-  --color-warning-hover: #D97E00;
-  --color-warning-light: rgba(255, 149, 0, 0.12);
+  --color-warning: #A16207;
+  --color-warning-hover: #854D0E;
+  --color-warning-light: rgba(161, 98, 7, 0.1);
 
-  --color-error: #FF3B30;
-  --color-error-hover: #D7261C;
-  --color-error-light: rgba(255, 59, 48, 0.12);
+  --color-error: #B91C1C;
+  --color-error-hover: #991B1B;
+  --color-error-light: rgba(185, 28, 28, 0.09);
 
   --color-indigo: #5856D6;
   --color-indigo-light: rgba(88, 86, 214, 0.12);
@@ -72,8 +73,11 @@
   --radius-full: 9999px;
 
   /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Cifras (dinero, fechas, horas): la misma Manrope con números de ancho fijo (ver index.css). */
+  --font-mono: var(--font-sans);
+  /* Código real (hashes, contraseñas temporales, JSON, códigos internos): monoespaciada. */
+  --font-code: "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --font-size-2xs: 11px;
   --font-size-xs: 12px;
@@ -85,10 +89,11 @@
   --font-size-3xl: 32px;
   --font-size-4xl: 40px;
 
+  --font-weight-light: 300;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
 
   /* Spacing Grid (4px unit) */
   --space-1: 4px;
@@ -107,7 +112,7 @@
   --target-compact: 36px;
 
   /* Layout */
-  --sidebar-width: 260px;
+  --sidebar-width: 256px;
   --sidebar-collapsed-width: 72px;
   --header-height: 64px;
   --max-content-width: 1400px;
@@ -142,21 +147,22 @@
   --color-border-strong: rgba(255, 255, 255, 0.2);
   --color-border-hover: rgba(255, 255, 255, 0.28);
 
-  --color-action: #0A84FF;
-  --color-action-hover: #409CFF;
-  --color-action-active: #66B0FF;
-  --color-action-light: rgba(10, 132, 255, 0.18);
-  --color-action-focus: rgba(10, 132, 255, 0.4);
+  --color-action: #DD5E14;
+  --color-action-hover: #EA7A35;
+  --color-action-active: #F28E4F;
+  --color-action-light: rgba(221, 94, 20, 0.18);
+  --color-action-focus: rgba(221, 94, 20, 0.4);
+  --color-action-muted: #6B3A1E;
 
   --color-success: #30D158;
   --color-success-hover: #4EE474;
   --color-success-light: rgba(48, 209, 88, 0.18);
 
-  --color-warning: #FF9F0A;
+  --color-warning: #E3A008;
   --color-warning-hover: #FFB340;
   --color-warning-light: rgba(255, 159, 10, 0.18);
 
-  --color-error: #FF453A;
+  --color-error: #F87171;
   --color-error-hover: #FF6961;
   --color-error-light: rgba(255, 69, 58, 0.18);
 
@@ -201,21 +207,22 @@
     --color-border-strong: rgba(255, 255, 255, 0.2);
     --color-border-hover: rgba(255, 255, 255, 0.28);
 
-    --color-action: #0A84FF;
-    --color-action-hover: #409CFF;
-    --color-action-active: #66B0FF;
-    --color-action-light: rgba(10, 132, 255, 0.18);
-    --color-action-focus: rgba(10, 132, 255, 0.4);
+    --color-action: #DD5E14;
+    --color-action-hover: #EA7A35;
+    --color-action-active: #F28E4F;
+    --color-action-light: rgba(221, 94, 20, 0.18);
+    --color-action-focus: rgba(221, 94, 20, 0.4);
+    --color-action-muted: #6B3A1E;
 
     --color-success: #30D158;
     --color-success-hover: #4EE474;
     --color-success-light: rgba(48, 209, 88, 0.18);
 
-    --color-warning: #FF9F0A;
+    --color-warning: #E3A008;
     --color-warning-hover: #FFB340;
     --color-warning-light: rgba(255, 159, 10, 0.18);
 
-    --color-error: #FF453A;
+    --color-error: #F87171;
     --color-error-hover: #FF6961;
     --color-error-light: rgba(255, 69, 58, 0.18);
 

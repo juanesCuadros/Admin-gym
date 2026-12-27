@@ -40,7 +40,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           <h1
             style={{
               fontSize: 'var(--font-size-3xl)',
-              fontWeight: 'var(--font-weight-bold)',
+              fontWeight: 'var(--font-weight-light)',
               letterSpacing: '-0.025em',
               color: 'var(--color-text-primary)',
               lineHeight: 1.2,

@@ -49,7 +49,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Credenciales de Acceso Emitidas"
+      title="Credenciales de acceso"
       description={`Accesos generados para el Dueño/Jefe de "${credentials.gimnasio_nombre}"`}
       maxWidth="540px"
       footer={
@@ -74,7 +74,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
         >
           <ShieldAlert size={20} color="var(--color-warning)" style={{ flexShrink: 0, marginTop: '2px' }} />
           <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-primary)', lineHeight: 1.45 }}>
-            <strong>Aviso de Seguridad (RF-11):</strong> Por protocolo de confidencialidad, la contraseña temporal se muestra en texto plano <strong>una única vez</strong>. Expira en 72 horas si el Jefe no ingresa a cambiarla.
+            <strong>Importante:</strong> la contraseña temporal se muestra <strong>una sola vez</strong>. Expira en 72 horas si el Jefe no ingresa a cambiarla.
           </div>
         </div>
 
@@ -136,7 +136,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({
             >
               <span
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-code)',
                   fontSize: 'var(--font-size-md)',
                   fontWeight: 'var(--font-weight-semibold)',
                   letterSpacing: '0.05em',

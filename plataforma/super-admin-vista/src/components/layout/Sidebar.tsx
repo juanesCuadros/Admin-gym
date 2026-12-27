@@ -1,271 +1,344 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Building2,
   Dumbbell,
   ShieldCheck,
-  PlusCircle,
+  Plus,
   Layers,
   Inbox,
+  KeyRound,
+  LogOut,
   X,
 } from 'lucide-react';
 import { IconButton } from '@/components/actions/IconButton';
+import { useAuth } from '@/hooks/useAuth';
 
 export interface SidebarProps {
+  /** Móvil: el cajón está abierto. */
   isOpen: boolean;
   onClose: () => void;
+  /** Escritorio: el menú queda abierto y empuja el contenido. */
+  pinned: boolean;
 }
 
-const navItems = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const secciones: { titulo: string; items: NavItem[] }[] = [
   {
-    to: '/',
-    label: 'Dashboard',
-    icon: <LayoutDashboard size={19} />,
+    titulo: 'Plataforma',
+    items: [
+      { to: '/', label: 'Dashboard', icon: <LayoutDashboard size={18} strokeWidth={1.6} /> },
+      { to: '/gyms', label: 'Gimnasios', icon: <Building2 size={18} strokeWidth={1.6} /> },
+      { to: '/plans', label: 'Planes', icon: <Layers size={18} strokeWidth={1.6} /> },
+      { to: '/plan-requests', label: 'Solicitudes de plan', icon: <Inbox size={18} strokeWidth={1.6} /> },
+    ],
   },
   {
-    to: '/gyms',
-    label: 'Gimnasios',
-    icon: <Building2 size={19} />,
-  },
-  {
-    to: '/plans',
-    label: 'Planes',
-    icon: <Layers size={19} />,
-  },
-  {
-    to: '/plan-requests',
-    label: 'Solicitudes de plan',
-    icon: <Inbox size={19} />,
-  },
-  {
-    to: '/exercises',
-    label: 'Catálogo Global',
-    icon: <Dumbbell size={19} />,
-  },
-  {
-    to: '/audit',
-    label: 'Auditoría Criptográfica',
-    icon: <ShieldCheck size={19} />,
+    titulo: 'Contenido y control',
+    items: [
+      { to: '/exercises', label: 'Catálogo global', icon: <Dumbbell size={18} strokeWidth={1.6} /> },
+      { to: '/audit', label: 'Auditoría', icon: <ShieldCheck size={18} strokeWidth={1.6} /> },
+    ],
   },
 ];
 
-export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
+/** Nombre visible de cada rol interno (superadmin, admin, soporte). */
+const ROLES: Record<string, string> = { superadmin: 'Super Admin', admin: 'Administrador', soporte: 'Soporte' };
+
+function iniciales(nombre?: string | null): string {
+  if (!nombre) return 'SA';
+  const partes = nombre.trim().split(/\s+/);
+  return ((partes[0]?.[0] ?? '') + (partes[1]?.[0] ?? '')).toUpperCase() || 'SA';
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, pinned }) => {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [hover, setHover] = useState(false);
+  const temporizador = useRef<number | null>(null);
+
+  // Abre con un pequeño retraso: así no se despliega solo por cruzar el mouse hacia el contenido.
+  const entrar = () => {
+    if (temporizador.current) window.clearTimeout(temporizador.current);
+    temporizador.current = window.setTimeout(() => setHover(true), 160);
+  };
+  const salir = () => {
+    if (temporizador.current) window.clearTimeout(temporizador.current);
+    temporizador.current = window.setTimeout(() => setHover(false), 80);
+  };
+  useEffect(
+    () => () => {
+      if (temporizador.current) window.clearTimeout(temporizador.current);
+    },
+    []
+  );
+
+  // En escritorio se ve completo si está fijo o con el mouse encima; si no, solo íconos.
+  const expandido = pinned || hover;
+  const flotando = hover && !pinned;
+
   return (
     <>
-      {/* Mobile Backdrop */}
-      {isOpen && (
-        <div
-          onClick={onClose}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'var(--color-bg-overlay)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 900,
-            display: 'block',
-          }}
-          className="mobile-backdrop"
-        />
-      )}
+      {isOpen && <div onClick={onClose} className="mobile-backdrop sb-backdrop" />}
 
-      {/* Sidebar Container */}
       <aside
+        onMouseEnter={entrar}
+        onMouseLeave={salir}
+        aria-label="Navegación principal"
+        className={`app-sidebar ${isOpen ? 'open' : ''} ${expandido ? 'expandido' : ''}`}
         style={{
-          width: 'var(--sidebar-width)',
-          height: '100vh',
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          zIndex: 950,
-          backgroundColor: 'var(--color-bg-card)',
-          borderRight: '1px solid var(--color-border)',
-          display: 'flex',
-          flexDirection: 'column',
-          transition: 'transform var(--transition-normal)',
-          transform: isOpen ? 'translateX(0)' : undefined,
+          width: expandido ? 'var(--sidebar-width)' : 'var(--sidebar-collapsed-width)',
+          boxShadow: flotando ? 'var(--shadow-lg)' : 'none',
         }}
-        className={`app-sidebar ${isOpen ? 'open' : ''}`}
       >
-        {/* Brand Header */}
-        <div
-          style={{
-            height: 'var(--header-height)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0 20px',
-            borderBottom: '1px solid var(--color-border-subtle)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: 'var(--radius-md)',
-                background: 'linear-gradient(135deg, var(--color-action), #5856D6)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#FFFFFF',
-                boxShadow: '0 2px 8px rgba(0, 122, 255, 0.35)',
-              }}
-            >
-              <Dumbbell size={18} strokeWidth={2.5} />
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 'var(--font-size-md)',
-                  fontWeight: 'var(--font-weight-bold)',
-                  color: 'var(--color-text-primary)',
-                  letterSpacing: '-0.02em',
-                  lineHeight: 1.1,
-                }}
-              >
-                GymDesk
-              </div>
-              <div
-                style={{
-                  fontSize: 'var(--font-size-2xs)',
-                  color: 'var(--color-action)',
-                  fontWeight: 'var(--font-weight-semibold)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                }}
-              >
-                Super Admin
-              </div>
-            </div>
+        {/* Marca */}
+        <div className="sb-marca">
+          <div className="sb-logo">
+            <Dumbbell size={18} strokeWidth={1.8} />
           </div>
-
-          {/* Close button for mobile */}
-          <div className="mobile-close-btn">
-            <IconButton
-              icon={<X size={18} />}
-              aria-label="Cerrar menú"
-              size="sm"
-              onClick={onClose}
-            />
+          <div className="sb-texto sb-marca-texto">
+            <span className="sb-marca-nombre">GymDesk</span>
+            <span className="sb-marca-rol">SUPER ADMIN</span>
+          </div>
+          <div className="mobile-close-btn" style={{ marginLeft: 'auto' }}>
+            <IconButton icon={<X size={18} />} aria-label="Cerrar menú" size="sm" onClick={onClose} />
           </div>
         </div>
 
-        {/* Quick Action Button */}
-        <div style={{ padding: '16px 16px 8px' }}>
-          <NavLink
-            to="/gyms/new"
-            onClick={onClose}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              padding: '10px 14px',
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: 'var(--color-action)',
-              color: '#FFFFFF',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)',
-              boxShadow: 'var(--shadow-xs)',
-              transition: 'all var(--transition-fast)',
-            }}
-          >
-            <PlusCircle size={17} />
-            <span>Nuevo Gimnasio</span>
+        {/* Acción principal */}
+        <div style={{ padding: '16px 14px 4px' }}>
+          <NavLink to="/gyms/new" onClick={onClose} className="sb-nuevo" aria-label="Nuevo gimnasio" title="Nuevo gimnasio">
+            <Plus size={17} strokeWidth={1.8} color="var(--color-action)" />
+            <span className="sb-texto">Nuevo gimnasio</span>
           </NavLink>
         </div>
 
-        {/* Navigation Links */}
-        <nav
-          style={{
-            flex: 1,
-            padding: '12px 12px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '4px',
-            overflowY: 'auto',
-          }}
-        >
-          <div
-            style={{
-              fontSize: 'var(--font-size-2xs)',
-              fontWeight: 'var(--font-weight-semibold)',
-              color: 'var(--color-text-tertiary)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              padding: '8px 12px 4px',
-            }}
-          >
-            Navegación
-          </div>
-
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              onClick={onClose}
-              style={({ isActive }) => ({
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '10px 14px',
-                borderRadius: 'var(--radius-md)',
-                fontSize: 'var(--font-size-md)',
-                fontWeight: isActive
-                  ? 'var(--font-weight-semibold)'
-                  : 'var(--font-weight-medium)',
-                color: isActive ? 'var(--color-action)' : 'var(--color-text-secondary)',
-                backgroundColor: isActive ? 'var(--color-action-light)' : 'transparent',
-                transition: 'all var(--transition-fast)',
-              })}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </NavLink>
+        {/* Navegación */}
+        <nav className="sb-nav">
+          {secciones.map((sec) => (
+            <div key={sec.titulo} className="sb-seccion">
+              <div className="sb-texto sb-seccion-titulo">{sec.titulo}</div>
+              <div className="sb-linea" />
+              {sec.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/'}
+                  onClick={onClose}
+                  title={item.label}
+                  aria-label={item.label}
+                  className={({ isActive }) => `sb-item ${isActive ? 'activo' : ''}`}
+                >
+                  <span className="sb-icono">{item.icon}</span>
+                  <span className="sb-texto">{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 
-        {/* Footer info */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderTop: '1px solid var(--color-border-subtle)',
-            fontSize: 'var(--font-size-2xs)',
-            color: 'var(--color-text-tertiary)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '2px',
-          }}
-        >
-          <span style={{ fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-secondary)' }}>
-            GymDesk Platform v1.0.0
-          </span>
-          <span>SaaS B2B Fitness — Ola 1</span>
-        </div>
+        {/* Usuario */}
+        {user && (
+          <div className="sb-usuario">
+            <div className="sb-avatar" title={`${user.nombre} · ${user.correo}`}>
+              {iniciales(user.nombre)}
+            </div>
+            <div className="sb-texto sb-usuario-texto" title={user.correo}>
+              <span className="sb-usuario-nombre">{user.nombre}</span>
+              <span className="sb-usuario-correo">{ROLES[user.rol] ?? user.rol}</span>
+            </div>
+            <div className="sb-texto sb-usuario-acciones">
+              <IconButton
+                icon={<KeyRound size={16} strokeWidth={1.6} />}
+                aria-label="Cambiar contraseña"
+                title="Cambiar contraseña"
+                size="sm"
+                onClick={() => navigate('/cambiar-password')}
+              />
+              <IconButton
+                icon={<LogOut size={16} strokeWidth={1.6} />}
+                aria-label="Cerrar sesión"
+                title="Cerrar sesión"
+                size="sm"
+                onClick={logout}
+              />
+            </div>
+          </div>
+        )}
       </aside>
 
-      {/* Responsive CSS for mobile sidebar */}
       <style>{`
+        .sb-backdrop {
+          position: fixed;
+          inset: 0;
+          background-color: var(--color-bg-overlay);
+          backdrop-filter: blur(4px);
+          z-index: 900;
+        }
+        .app-sidebar {
+          height: 100vh;
+          position: fixed;
+          top: 0;
+          left: 0;
+          z-index: 950;
+          background-color: var(--color-bg-card);
+          border-right: 1px solid var(--color-border);
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+          white-space: nowrap;
+          transition: width var(--transition-normal), box-shadow var(--transition-normal), transform var(--transition-normal);
+        }
+        .sb-marca {
+          height: var(--header-height);
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 0 18px;
+          border-bottom: 1px solid var(--color-border-subtle);
+          flex-shrink: 0;
+        }
+        .sb-logo {
+          flex: 0 0 36px;
+          width: 36px;
+          height: 36px;
+          border-radius: 10px;
+          background-color: var(--color-action);
+          color: #FFFFFF;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .sb-marca-texto { flex-direction: column; gap: 2px; }
+        .sb-marca-nombre {
+          font-size: var(--font-size-md);
+          font-weight: var(--font-weight-medium);
+          color: var(--color-text-primary);
+          line-height: 1.1;
+        }
+        .sb-marca-rol {
+          font-size: 10.5px;
+          letter-spacing: 0.12em;
+          color: var(--color-text-tertiary);
+        }
+        .sb-nuevo {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          min-height: 42px;
+          border-radius: 10px;
+          border: 1px solid var(--color-border);
+          background-color: var(--color-bg-card);
+          color: var(--color-text-primary);
+          font-size: var(--font-size-sm);
+          font-weight: var(--font-weight-medium);
+          transition: border-color var(--transition-fast), background-color var(--transition-fast);
+        }
+        .sb-nuevo:hover { border-color: var(--color-action); background-color: var(--color-action-light); }
+        .sb-nav {
+          flex: 1;
+          overflow-y: auto;
+          overflow-x: hidden;
+          padding: 6px 14px;
+        }
+        .sb-seccion { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; }
+        .sb-seccion-titulo {
+          font-size: 10.5px;
+          letter-spacing: 0.12em;
+          text-transform: uppercase;
+          color: var(--color-text-tertiary);
+          padding: 0 10px 8px;
+        }
+        .sb-linea { height: 1px; background-color: var(--color-border); margin: 2px 8px 8px; }
+        .sb-item {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 9px 11px;
+          border-radius: 10px;
+          border: 1px solid transparent;
+          font-size: 14px;
+          font-weight: var(--font-weight-regular);
+          color: var(--color-text-secondary);
+          transition: background-color var(--transition-fast), color var(--transition-fast);
+        }
+        .sb-item:hover { background-color: var(--color-bg-subtle); color: var(--color-text-primary); }
+        .sb-item.activo {
+          background-color: var(--color-bg-card);
+          border-color: var(--color-border);
+          box-shadow: var(--shadow-xs);
+          color: var(--color-text-primary);
+          font-weight: var(--font-weight-medium);
+        }
+        .sb-item.activo .sb-icono { color: var(--color-action); }
+        .sb-icono { flex: 0 0 18px; display: flex; }
+        .sb-usuario {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 14px 16px;
+          border-top: 1px solid var(--color-border-subtle);
+          flex-shrink: 0;
+        }
+        .sb-avatar {
+          flex: 0 0 36px;
+          width: 36px;
+          height: 36px;
+          border-radius: var(--radius-full);
+          background-color: var(--color-action-light);
+          color: var(--color-action);
+          font-size: var(--font-size-xs);
+          font-weight: var(--font-weight-medium);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .sb-usuario-texto { flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
+        .sb-usuario-nombre {
+          font-size: var(--font-size-sm);
+          font-weight: var(--font-weight-medium);
+          color: var(--color-text-primary);
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .sb-usuario-correo {
+          font-size: var(--font-size-xs);
+          color: var(--color-text-tertiary);
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .sb-usuario-acciones { gap: 2px; }
+
+        /* Cerrado: solo íconos. Las etiquetas se ocultan y aparece una línea entre secciones. */
+        .app-sidebar:not(.expandido) .sb-texto { display: none; }
+        .app-sidebar.expandido .sb-linea { display: none; }
+        .app-sidebar.expandido .sb-marca-texto,
+        .app-sidebar.expandido .sb-usuario-texto,
+        .app-sidebar.expandido .sb-usuario-acciones { display: flex; }
+
         @media (max-width: 900px) {
           .app-sidebar {
+            width: var(--sidebar-width) !important;
             transform: translateX(-100%);
           }
-          .app-sidebar.open {
-            transform: translateX(0);
-          }
-          .mobile-close-btn {
-            display: block;
-          }
+          .app-sidebar.open { transform: translateX(0); }
+          .app-sidebar .sb-texto { display: inline !important; }
+          .app-sidebar .sb-marca-texto,
+          .app-sidebar .sb-usuario-texto,
+          .app-sidebar .sb-usuario-acciones { display: flex !important; }
+          .app-sidebar .sb-linea { display: none !important; }
+          .mobile-close-btn { display: block; }
         }
         @media (min-width: 901px) {
-          .mobile-backdrop {
-            display: none !important;
-          }
-          .mobile-close-btn {
-            display: none;
-          }
+          .mobile-backdrop { display: none !important; }
+          .mobile-close-btn { display: none; }
         }
       `}</style>
     </>

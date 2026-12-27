@@ -86,9 +86,9 @@ export const Button: React.FC<ButtonProps> = ({
       case 'md':
       default:
         return {
-          minHeight: '40px',
-          padding: '0 18px',
-          fontSize: 'var(--font-size-md)',
+          minHeight: '38px',
+          padding: '0 16px',
+          fontSize: '14px',
           gap: '8px',
         };
     }
