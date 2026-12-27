@@ -10,6 +10,13 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { clasesService } from '../../api/clases.service';
+
+const ESTADO_RESERVA: Record<string, string> = {
+  reservada: 'Reservada',
+  asistio: 'Asistió',
+  cancelada: 'Cancelada',
+  no_show: 'No vino',
+};
 import { ReservarCupoModal } from './ReservarCupoModal';
 import { useToast } from '../../contexts/ToastContext';
 import { parseApiError } from '../../api/client';
@@ -191,7 +198,7 @@ export const ClasesPage: React.FC = () => {
     setIsProcessing(true);
     try {
       await clasesService.registrarAsistencia(selectedClase.id, { deportista_id: deportistaId });
-      showToast('success', 'Asistencia marcada', 'Check-in de clase validado');
+      showToast('success', 'Asistencia marcada', 'Quedó registrada su asistencia a la clase');
       handleOpenReservas(selectedClase);
       loadClases();
     } catch (err) {
@@ -622,7 +629,7 @@ export const ClasesPage: React.FC = () => {
                           : 'danger'
                       }
                     >
-                      {r.estado}
+                      {ESTADO_RESERVA[r.estado] ?? r.estado}
                     </Badge>
                   ),
                 },

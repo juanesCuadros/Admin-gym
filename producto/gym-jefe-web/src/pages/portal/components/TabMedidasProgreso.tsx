@@ -377,7 +377,7 @@ export const TabMedidasProgreso: React.FC<TabMedidasProgresoProps> = ({
                         </td>
                         <td>
                           <Badge variant={m.origen === 'staff' ? 'info' : 'neutral'}>
-                            {m.origen === 'staff' ? `Staff (${m.registrado_por_nombre || 'Entrenador'})` : 'Registrado por ti'}
+                            {m.origen === 'staff' ? `Gimnasio (${m.registrado_por_nombre || 'Entrenador'})` : 'Registrado por ti'}
                           </Badge>
                         </td>
                       </tr>
@@ -394,7 +394,7 @@ export const TabMedidasProgreso: React.FC<TabMedidasProgresoProps> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>{formatFechaNegocio(m.fecha)}</span>
                     <Badge variant={m.origen === 'staff' ? 'info' : 'neutral'}>
-                      {m.origen === 'staff' ? 'Staff' : 'Por ti'}
+                      {m.origen === 'staff' ? 'Gimnasio' : 'Por ti'}
                     </Badge>
                   </div>
                   <div

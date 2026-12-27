@@ -1036,7 +1036,7 @@ export const MembresiasPage: React.FC<{ tabInicial?: TabMembresias }> = ({ tabIn
         }
       >
         <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
-          Esta acción da de baja la membresía y cierra cualquier congelamiento abierto. Quedará registrada en la auditoría inmutable del gimnasio.
+          Esta acción da de baja la membresía y cierra cualquier congelamiento abierto. Quedará en el historial del gimnasio y no se puede borrar.
         </p>
         <Input
           label="Motivo *"
