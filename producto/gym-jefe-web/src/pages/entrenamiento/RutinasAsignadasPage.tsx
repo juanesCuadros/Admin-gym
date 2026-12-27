@@ -16,7 +16,7 @@ import { Drawer } from '../../components/ui/Drawer';
 import { BuscadorDeportista } from '../../components/ui/BuscadorDeportista';
 import { ImagenEjercicio } from '../../components/ui/ImagenEjercicio';
 import { Cargando, ErrorCarga, MensajeFijo, VacioInicial } from '../../components/estados/Estados';
-import { formatFechaHora } from '../../utils/formato';
+import { formatFechaHora, textoReal, urlReal } from '../../utils/formato';
 import type { DeportistaBusquedaItem } from '../../types/comun.types';
 import type { RutinaAsignadaResponse, RutinaPlantillaListItemResponse } from '../../types/entrenamiento.types';
 
@@ -42,20 +42,20 @@ const DetalleRutina: React.FC<{ rutina: RutinaAsignadaResponse }> = ({ rutina })
               <td>{i + 1}</td>
               <td>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <ImagenEjercicio url={it.ejercicio_archivo_url} nombre={it.ejercicio_nombre} tamano={44} />
+                  <ImagenEjercicio url={urlReal(it.ejercicio_archivo_url)} nombre={it.ejercicio_nombre} tamano={44} />
                   <div>
                     <div style={{ fontWeight: 500 }}>{it.ejercicio_nombre}</div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      {[it.ejercicio_grupo_muscular, it.ejercicio_equipo].filter(Boolean).join(' · ')}
+                      {[textoReal(it.ejercicio_grupo_muscular), textoReal(it.ejercicio_equipo)].filter(Boolean).join(' · ')}
                       {!it.ejercicio_activo_en_gym && ' · Desactivado en el gimnasio (sin imagen)'}
                     </div>
                   </div>
                 </div>
               </td>
-              <td style={{ textAlign: 'right' }}>{it.series ?? '—'}</td>
-              <td>{it.reps || '—'}</td>
-              <td>{it.peso_sugerido || '—'}</td>
-              <td style={{ textAlign: 'right' }}>{it.descanso_seg !== null && it.descanso_seg !== undefined ? `${it.descanso_seg} s` : '—'}</td>
+              <td style={{ textAlign: 'right' }}>{it.series && it.series > 0 ? it.series : '—'}</td>
+              <td>{textoReal(it.reps) || '—'}</td>
+              <td>{textoReal(it.peso_sugerido) || '—'}</td>
+              <td style={{ textAlign: 'right' }}>{it.descanso_seg && it.descanso_seg > 0 ? `${it.descanso_seg} s` : '—'}</td>
             </tr>
           ))}
       </tbody>

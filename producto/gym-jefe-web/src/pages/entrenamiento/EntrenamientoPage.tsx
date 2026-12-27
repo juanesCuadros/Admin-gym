@@ -16,19 +16,43 @@ import { useToast } from '../../contexts/ToastContext';
 import { parseApiError } from '../../api/client';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { Input, Select } from '../../components/ui/Input';
+import { Input, Select, Textarea } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
 import { ImagenEjercicio } from '../../components/ui/ImagenEjercicio';
 import { Modal } from '../../components/ui/Modal';
 import { Drawer } from '../../components/ui/Drawer';
-import { Table } from '../../components/ui/Table';
+import { PlantillaFormDrawer } from './PlantillaFormDrawer';
+import { textoReal, urlReal } from '../../utils/formato';
 import {
   EjercicioResponse,
   RutinaPlantillaListItemResponse,
   RutinaPlantillaResponse,
   CrearEjercicioPropioRequest,
-  CrearPlantillaRequest,
 } from '../../types/entrenamiento.types';
+
+// Mismas listas que el catálogo global del Super Admin, para que los filtros y la app coincidan.
+const GRUPOS_MUSCULARES = ['Pecho', 'Espalda', 'Piernas', 'Hombros', 'Bíceps', 'Tríceps', 'Core', 'Cuerpo Completo'];
+const EQUIPOS = ['Barra', 'Mancuernas', 'Polea', 'Máquina', 'Peso Corporal', 'Kettlebell', 'Banda Elástica', 'Otro'];
+const CATEGORIAS = ['Fuerza', 'Hipertrofia', 'Cardio', 'Movilidad', 'Funcional'];
+
+const EJERCICIO_VACIO: CrearEjercicioPropioRequest = {
+  nombre_es: '',
+  nombre_en: '',
+  grupo_muscular: 'Pecho',
+  equipo: 'Mancuernas',
+  categoria: 'Fuerza',
+  instrucciones: '',
+  archivo_url: '',
+};
+
+/** Descanso en segundos → «1 min 30 s». */
+const descansoTexto = (seg?: number | null): string | null => {
+  if (!seg || seg <= 0) return null;
+  if (seg < 60) return `${seg} s`;
+  const m = Math.floor(seg / 60);
+  const r = seg % 60;
+  return r ? `${m} min ${r} s` : `${m} min`;
+};
 
 type TabEntrenamiento = 'ejercicios' | 'plantillas';
 
@@ -55,20 +79,10 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
 
   // Modals
   const [showCrearEjercicioModal, setShowCrearEjercicioModal] = useState(false);
-  const [nuevoEjercicio, setNuevoEjercicio] = useState<CrearEjercicioPropioRequest>({
-    nombre_es: '',
-    grupo_muscular: 'Pecho',
-    equipo: 'Mancuernas',
-    categoria: 'Fuerza',
-    instrucciones: '',
-  });
+  const [nuevoEjercicio, setNuevoEjercicio] = useState<CrearEjercicioPropioRequest>(EJERCICIO_VACIO);
+  const [erroresEjercicio, setErroresEjercicio] = useState<Record<string, string>>({});
 
   const [showCrearPlantillaModal, setShowCrearPlantillaModal] = useState(false);
-  const [nuevaPlantilla, setNuevaPlantilla] = useState<CrearPlantillaRequest>({
-    nombre: '',
-    descripcion: '',
-    items: [],
-  });
 
   const [showAsignarModal, setShowAsignarModal] = useState(false);
   const [deportistasList, setDeportistasList] = useState<any[]>([]);
@@ -112,18 +126,29 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
 
   const handleCrearEjercicio = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errores: Record<string, string> = {};
+    if (nuevoEjercicio.nombre_es.trim().length < 2) errores.nombre_es = 'Escribe un nombre de al menos 2 letras.';
+    if (textoReal(nuevoEjercicio.archivo_url) && !urlReal(nuevoEjercicio.archivo_url)) {
+      errores.archivo_url = 'Debe ser un enlace que empiece por http:// o https://';
+    }
+    setErroresEjercicio(errores);
+    if (Object.keys(errores).length > 0) return;
+
     setIsProcessing(true);
     try {
-      await entrenamientoService.crearEjercicio(nuevoEjercicio);
+      // Los campos vacíos no se envían, así no quedan guardados como texto vacío.
+      await entrenamientoService.crearEjercicio({
+        nombre_es: nuevoEjercicio.nombre_es.trim(),
+        nombre_en: textoReal(nuevoEjercicio.nombre_en) ?? undefined,
+        grupo_muscular: textoReal(nuevoEjercicio.grupo_muscular) ?? undefined,
+        equipo: textoReal(nuevoEjercicio.equipo) ?? undefined,
+        categoria: textoReal(nuevoEjercicio.categoria) ?? undefined,
+        instrucciones: textoReal(nuevoEjercicio.instrucciones) ?? undefined,
+        archivo_url: urlReal(nuevoEjercicio.archivo_url) ?? undefined,
+      });
       showToast('success', 'Ejercicio creado', 'Añadido al catálogo personalizado de tu sede');
       setShowCrearEjercicioModal(false);
-      setNuevoEjercicio({
-        nombre_es: '',
-        grupo_muscular: 'Pecho',
-        equipo: 'Mancuernas',
-        categoria: 'Fuerza',
-        instrucciones: '',
-      });
+      setNuevoEjercicio(EJERCICIO_VACIO);
       loadEjercicios();
     } catch (err) {
       showToast('error', 'Error al crear ejercicio', parseApiError(err));
@@ -163,7 +188,7 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
         deportista_id: asignarForm.deportista_id,
         plantilla_id: asignarForm.plantilla_id,
       });
-      showToast('success', 'Rutina asignada', 'Snapshot inmutable generado para el deportista');
+      showToast('success', 'Rutina asignada', 'El deportista ya la puede ver en su app');
       setShowAsignarModal(false);
     } catch (err) {
       showToast('error', 'Error al asignar rutina', parseApiError(err));
@@ -186,25 +211,18 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
           <Button
             variant="outline"
             leftIcon={<Plus size={16} />}
-            onClick={() => setShowCrearEjercicioModal(true)}
+            onClick={() => {
+              setNuevoEjercicio(EJERCICIO_VACIO);
+              setErroresEjercicio({});
+              setShowCrearEjercicioModal(true);
+            }}
           >
             Nuevo ejercicio
           </Button>
           <Button
             variant="primary"
             leftIcon={<Layers size={16} />}
-            onClick={() => {
-              if (ejercicios.length > 0) {
-                setNuevaPlantilla({
-                  nombre: '',
-                  descripcion: '',
-                  items: [
-                    { ejercicio_id: ejercicios[0].id, orden: 1, series: 4, reps: '10-12', descanso_seg: 90 },
-                  ],
-                });
-              }
-              setShowCrearPlantillaModal(true);
-            }}
+            onClick={() => setShowCrearPlantillaModal(true)}
           >
             Nueva plantilla
           </Button>
@@ -235,7 +253,7 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
               <span style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
                 Grupo muscular:
               </span>
-              {['', 'Pecho', 'Espalda', 'Piernas', 'Hombros', 'Brazos', 'Core'].map((grp) => (
+              {['', ...GRUPOS_MUSCULARES].map((grp) => (
                 <button
                   key={grp}
                   onClick={() => setGrupoFiltro(grp)}
@@ -267,14 +285,14 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
               >
                 <div>
                   <div style={{ marginBottom: 12 }}>
-                    <ImagenEjercicio url={ej.archivo_url} nombre={ej.nombre_es} bloque />
+                    <ImagenEjercicio url={urlReal(ej.archivo_url)} nombre={ej.nombre_es} bloque />
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <Badge variant={ej.propio ? 'primary' : 'neutral'}>
                       {ej.propio ? 'Personalizado' : 'GymDesk'}
                     </Badge>
                     <span style={{ fontSize: '0.775rem', color: 'var(--text-muted)' }}>
-                      {ej.equipo || 'Libre'}
+                      {[textoReal(ej.equipo) || 'Libre', textoReal(ej.categoria)].filter(Boolean).join(' · ')}
                     </span>
                   </div>
 
@@ -283,12 +301,12 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
                   </h3>
 
                   <div style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', marginBottom: 8 }}>
-                    {ej.grupo_muscular || 'Cuerpo completo'}
+                    {textoReal(ej.grupo_muscular) || 'Cuerpo completo'}
                   </div>
 
-                  {ej.instrucciones && (
+                  {textoReal(ej.instrucciones) && (
                     <p style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                      {ej.instrucciones.length > 110 ? `${ej.instrucciones.substring(0, 110)}...` : ej.instrucciones}
+                      {ej.instrucciones!.length > 110 ? `${ej.instrucciones!.substring(0, 110)}…` : ej.instrucciones}
                     </p>
                   )}
                 </div>
@@ -306,17 +324,19 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <Badge variant="primary">Plantilla v{p.version}</Badge>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    {p.total_ejercicios} ejercicios
-                  </span>
+                  <Badge variant="primary">
+                    {p.total_ejercicios} {p.total_ejercicios === 1 ? 'ejercicio' : 'ejercicios'}
+                  </Badge>
+                  {p.version > 1 && (
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Editada</span>
+                  )}
                 </div>
 
                 <h3 style={{ fontSize: '1.2rem', fontWeight: 500, color: 'var(--text-primary)', marginBottom: 6 }}>
                   {p.nombre}
                 </h3>
 
-                {p.descripcion && (
+                {textoReal(p.descripcion) && (
                   <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
                     {p.descripcion}
                   </p>
@@ -370,36 +390,60 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
             placeholder="Ej. Press militar con barra"
             value={nuevoEjercicio.nombre_es}
             onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, nombre_es: e.target.value })}
+            error={erroresEjercicio.nombre_es}
+            maxLength={150}
             required
           />
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Input
+            label="Nombre en inglés"
+            placeholder="Ej. Barbell Overhead Press (opcional)"
+            value={nuevoEjercicio.nombre_en || ''}
+            onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, nombre_en: e.target.value })}
+            maxLength={150}
+          />
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <Select
               label="Grupo muscular"
-              options={[
-                { value: 'Pecho', label: 'Pecho' },
-                { value: 'Espalda', label: 'Espalda' },
-                { value: 'Piernas', label: 'Piernas' },
-                { value: 'Hombros', label: 'Hombros' },
-                { value: 'Brazos', label: 'Brazos' },
-                { value: 'Core', label: 'Core' },
-              ]}
+              options={GRUPOS_MUSCULARES.map((g) => ({ value: g, label: g }))}
               value={nuevoEjercicio.grupo_muscular}
               onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, grupo_muscular: e.target.value })}
             />
-            <Input
+            <Select
               label="Equipo"
-              placeholder="Ej. Mancuernas, Polea, Barra..."
-              value={nuevoEjercicio.equipo || ''}
+              options={EQUIPOS.map((g) => ({ value: g, label: g }))}
+              value={nuevoEjercicio.equipo}
               onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, equipo: e.target.value })}
+            />
+            <Select
+              label="Categoría"
+              options={CATEGORIAS.map((g) => ({ value: g, label: g }))}
+              value={nuevoEjercicio.categoria}
+              onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, categoria: e.target.value })}
             />
           </div>
 
           <Input
+            label="Imagen o GIF (enlace)"
+            placeholder="https://…/press-militar.gif"
+            value={nuevoEjercicio.archivo_url || ''}
+            onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, archivo_url: e.target.value })}
+            error={erroresEjercicio.archivo_url}
+            hint="Enlace directo a la imagen o GIF (termina en .gif, .jpg o .png). Lo ven los entrenadores y el deportista en la app."
+          />
+          {urlReal(nuevoEjercicio.archivo_url) && (
+            <div style={{ marginBottom: 16 }}>
+              <ImagenEjercicio url={urlReal(nuevoEjercicio.archivo_url)} nombre={nuevoEjercicio.nombre_es || 'Ejercicio'} bloque />
+            </div>
+          )}
+
+          <Textarea
             label="Instrucciones"
-            placeholder="Paso a paso de la postura y ejecución correcta..."
+            placeholder="Paso a paso de la postura y ejecución correcta…"
             value={nuevoEjercicio.instrucciones || ''}
             onChange={(e) => setNuevoEjercicio({ ...nuevoEjercicio, instrucciones: e.target.value })}
+            rows={4}
           />
         </form>
       </Drawer>
@@ -414,7 +458,7 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
         {selectedPlantilla && (
           <div>
             <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: 16 }}>
-              {selectedPlantilla.descripcion || 'Sin descripción'}
+              {textoReal(selectedPlantilla.descripcion) || 'Sin descripción'}
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -431,26 +475,31 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <ImagenEjercicio url={item.ejercicio_archivo_url} nombre={item.ejercicio_nombre} tamano={52} />
+                    <ImagenEjercicio url={urlReal(item.ejercicio_archivo_url)} nombre={item.ejercicio_nombre} tamano={52} />
                     <div>
                       <div style={{ fontWeight: 500, fontSize: '0.925rem' }}>
                         {idx + 1}. {item.ejercicio_nombre}
                       </div>
                       <div style={{ fontSize: '0.775rem', color: 'var(--text-muted)' }}>
-                        {[item.ejercicio_grupo_muscular, item.ejercicio_equipo].filter(Boolean).join(' · ')}
+                        {[textoReal(item.ejercicio_grupo_muscular), textoReal(item.ejercicio_equipo)].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 14, fontSize: '0.85rem' }}>
+                  <div style={{ display: 'flex', gap: 14, fontSize: '0.85rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <span>
-                      <strong>{item.series ?? '—'}</strong> series
+                      <strong>{item.series && item.series > 0 ? item.series : '—'}</strong> series
                     </span>
                     <span>
-                      <strong>{item.reps || '—'}</strong> reps
+                      <strong>{textoReal(item.reps) || '—'}</strong> reps
                     </span>
+                    {textoReal(item.peso_sugerido) && (
+                      <span>
+                        <strong>{item.peso_sugerido}</strong>
+                      </span>
+                    )}
                     <span>
-                      Descanso: <strong>{item.descanso_seg != null ? `${item.descanso_seg} s` : '—'}</strong>
+                      Descanso: <strong>{descansoTexto(item.descanso_seg) || '—'}</strong>
                     </span>
                   </div>
                 </div>
@@ -459,6 +508,18 @@ export const EntrenamientoPage: React.FC<{ tabInicial?: TabEntrenamiento }> = ({
           </div>
         )}
       </Drawer>
+
+      {/* Formulario: Nueva plantilla */}
+      <PlantillaFormDrawer
+        isOpen={showCrearPlantillaModal}
+        onClose={() => setShowCrearPlantillaModal(false)}
+        onCreada={(creada) => {
+          setShowCrearPlantillaModal(false);
+          loadPlantillas();
+          setActiveTab('plantillas');
+          setSelectedPlantilla(creada);
+        }}
+      />
 
       {/* Modal: Asignar Rutina a Deportista */}
       <Modal
