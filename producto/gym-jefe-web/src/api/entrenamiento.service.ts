@@ -24,6 +24,22 @@ export const entrenamientoService = {
     return response.data;
   },
 
+  /**
+   * Todos los ejercicios activos en la sede (globales y propios), para elegirlos al armar una plantilla.
+   * La API entrega máximo 100 por página, así que se piden las páginas necesarias.
+   */
+  async getTodosLosEjercicios(): Promise<EjercicioResponse[]> {
+    const todos: EjercicioResponse[] = [];
+    for (let pagina = 0; pagina < 20; pagina++) {
+      const response = await apiClient.get<EjerciciosPaginadosResponse>('/entrenamiento/ejercicios', {
+        params: { skip: pagina * 100, limit: 100, solo_activos_sede: true },
+      });
+      todos.push(...response.data.items);
+      if (todos.length >= response.data.total || response.data.items.length === 0) break;
+    }
+    return todos;
+  },
+
   async crearEjercicio(data: CrearEjercicioPropioRequest): Promise<EjercicioResponse> {
     const response = await apiClient.post<EjercicioResponse>('/entrenamiento/ejercicios', data);
     return response.data;

@@ -72,7 +72,7 @@ export const UpdatePriceModal: React.FC<UpdatePriceModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Ajustar Tarifa Mensual (RF-14)"
+      title="Ajustar tarifa mensual"
       description={`Actualizar el precio convenido de suscripción para "${gymNombre}". Los cobros pasados mantendrán su tarifa histórica.`}
       maxWidth="480px"
       footer={

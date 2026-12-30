@@ -92,7 +92,7 @@ export const MiSuscripcionPage: React.FC = () => {
     setErrorAccion(null);
     try {
       await myGymService.solicitarPlan({ plan_id: aSolicitar.id, nota: nota.trim() || undefined });
-      showToast('success', 'Solicitud enviada', `MVC revisará el cambio al plan ${aSolicitar.nombre}.`);
+      showToast('success', 'Solicitud enviada', `El equipo de GymDesk revisará el cambio al plan ${aSolicitar.nombre}.`);
       setASolicitar(null);
       setNota('');
       cargar();
@@ -151,7 +151,10 @@ export const MiSuscripcionPage: React.FC = () => {
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                     <span style={{ fontSize: '1.3rem', fontWeight: 500 }}>{actual.nombre}</span>
-                    <Badge variant="primary">{actual.tipo}</Badge>
+                    {actual.tipo === 'pago' && <Badge variant="primary">Plan pagado</Badge>}
+                    {actual.tipo === 'prueba' && !/prueba/i.test(actual.nombre) && (
+                      <Badge variant="primary">Período de prueba</Badge>
+                    )}
                   </div>
                   <BarraUso
                     etiqueta="Clientes activos"
@@ -168,7 +171,7 @@ export const MiSuscripcionPage: React.FC = () => {
                 </>
               ) : (
                 <p style={{ color: 'var(--text-secondary)', margin: 0 }}>
-                  El gimnasio no tiene un plan asignado. Escribe a MVC para revisarlo.
+                  El gimnasio no tiene un plan asignado. Escribe al equipo de GymDesk para revisarlo.
                 </p>
               )}
             </Card>
@@ -181,7 +184,7 @@ export const MiSuscripcionPage: React.FC = () => {
                     <span style={{ fontWeight: 500 }}>Pendiente: {pendiente.plan_nombre}</span>
                   </div>
                   <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginTop: 0 }}>
-                    Solicitada por {pendiente.solicitado_por} el {formatFechaHora(pendiente.created_at)}. MVC la aprueba
+                    Solicitada por {pendiente.solicitado_por} el {formatFechaHora(pendiente.created_at)}. El equipo de GymDesk la aprueba
                     al registrar el pago.
                   </p>
                   <Button
@@ -202,7 +205,7 @@ export const MiSuscripcionPage: React.FC = () => {
 
           <h2 style={{ fontSize: '1.1rem', fontWeight: 500, marginBottom: 12 }}>Planes disponibles</h2>
           {planes.length === 0 ? (
-            <p style={{ color: 'var(--text-secondary)' }}>MVC no tiene planes publicados en este momento.</p>
+            <p style={{ color: 'var(--text-secondary)' }}>No hay otros planes disponibles en este momento.</p>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
               {planes.map((p) => {
@@ -266,7 +269,7 @@ export const MiSuscripcionPage: React.FC = () => {
           {aSolicitar && (
             <>
               {formatCOP(aSolicitar.precio)} por {aSolicitar.duracion_meses}{' '}
-              {aSolicitar.duracion_meses === 1 ? 'mes' : 'meses'}. MVC te contactará para el pago; el cambio se aplica
+              {aSolicitar.duracion_meses === 1 ? 'mes' : 'meses'}. El equipo de GymDesk te contactará para el pago; el cambio se aplica
               cuando lo apruebe.
             </>
           )}
@@ -277,7 +280,7 @@ export const MiSuscripcionPage: React.FC = () => {
           </MensajeFijo>
         )}
         <Textarea
-          label="Nota para MVC (opcional)"
+          label="Nota para el equipo de GymDesk (opcional)"
           value={nota}
           maxLength={500}
           onChange={(e) => setNota(e.target.value)}

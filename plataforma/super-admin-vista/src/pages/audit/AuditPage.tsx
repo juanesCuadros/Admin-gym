@@ -11,7 +11,8 @@ import { Button } from '@/components/actions/Button';
 import { AuditChainBadge } from '@/components/business/AuditChainBadge';
 import { useAudit } from '@/hooks/useAudit';
 import { AuditLog } from '@/types/audit.types';
-import { ShieldCheck, Eye, Hash, Clock, User, FileText } from 'lucide-react';
+import { etiquetaAccion, etiquetaEntidad, ACCIONES_FILTRO } from '@/utils/auditoria';
+import { formatFechaHora } from '@/utils/format';
 
 export const AuditPage: React.FC = () => {
   const {
@@ -34,79 +35,51 @@ export const AuditPage: React.FC = () => {
   const columns: ColumnDef<AuditLog>[] = [
     {
       id: 'id',
-      header: 'Bloque #',
-      width: '90px',
-      render: (row) => (
-        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text-secondary)' }}>
-          #{row.id}
-        </span>
-      ),
+      header: '#',
+      width: '64px',
+      render: (row) => <span style={{ color: 'var(--color-text-tertiary)' }}>{row.id}</span>,
     },
     {
       id: 'fecha',
-      header: 'Timestamp (UTC)',
-      render: (row) => (
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)' }}>
-          {new Date(row.created_at).toLocaleString('es-CO')}
-        </span>
-      ),
+      header: 'Fecha y hora',
+      render: (row) => <span>{formatFechaHora(row.created_at)}</span>,
     },
     {
       id: 'actor',
-      header: 'Actor Responsable',
+      header: 'Responsable',
       render: (row) => (
-        <div>
-          <div style={{ fontWeight: 'var(--font-weight-medium)', fontSize: 'var(--font-size-sm)' }}>
-            {row.actor_nombre}
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <span>{row.actor_nombre}</span>
           {row.impersonando && (
-            <span style={{ fontSize: 'var(--font-size-2xs)', color: 'var(--color-warning)' }}>
-              (Soporte Impersonado)
-            </span>
+            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-warning)' }}>Como soporte</span>
           )}
         </div>
       ),
     },
     {
       id: 'accion',
-      header: 'Acción Ejecutada',
+      header: 'Acción',
+      render: (row) => <span title={row.accion}>{etiquetaAccion(row.accion)}</span>,
+    },
+    {
+      id: 'entidad',
+      header: 'Sobre',
       render: (row) => (
-        <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--font-size-xs)',
-            padding: '3px 8px',
-            borderRadius: 'var(--radius-xs)',
-            backgroundColor: 'var(--color-bg-subtle)',
-            border: '1px solid var(--color-border)',
-            fontWeight: 'var(--font-weight-medium)',
-          }}
-        >
-          {row.accion}
+        <span style={{ color: 'var(--color-text-secondary)' }} title={row.entidad_id || undefined}>
+          {etiquetaEntidad(row.entidad)}
         </span>
       ),
     },
     {
-      id: 'entidad',
-      header: 'Entidad / ID',
-      render: (row) => (
-        <div style={{ fontSize: 'var(--font-size-xs)' }}>
-          <span style={{ fontWeight: 'var(--font-weight-semibold)' }}>{row.entidad}</span>
-          {row.entidad_id && (
-            <span style={{ color: 'var(--color-text-tertiary)', marginLeft: '4px', fontFamily: 'var(--font-mono)' }}>
-              ({row.entidad_id.substring(0, 8)}…)
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
       id: 'hash_actual',
-      header: 'Hash Criptográfico SHA-256',
+      header: 'Hash',
       render: (row) => (
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-tertiary)' }}>
-          <span>{row.hash_actual.substring(0, 12)}…{row.hash_actual.substring(row.hash_actual.length - 8)}</span>
-        </div>
+        <span
+          title={row.hash_actual}
+          style={{ fontFamily: 'var(--font-code)', fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}
+        >
+          {row.hash_actual.substring(0, 8)}…
+        </span>
       ),
     },
     {
@@ -114,13 +87,8 @@ export const AuditPage: React.FC = () => {
       header: '',
       align: 'right',
       render: (row) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setSelectedLog(row)}
-          leftIcon={<Eye size={14} />}
-        >
-          Detalle
+        <Button variant="ghost" size="sm" onClick={() => setSelectedLog(row)}>
+          Ver detalle
         </Button>
       ),
     },
@@ -129,8 +97,8 @@ export const AuditPage: React.FC = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="Auditoría Inmutable Criptográfica (RNF-03)"
-        subtitle="Registro append-only inalterable de todas las operaciones de escritura encadenadas mediante hashes SHA-256."
+        title="Auditoría"
+        subtitle="Cada cambio queda registrado y encadenado; ningún registro se puede editar ni borrar."
         actions={
           <AuditChainBadge
             verification={verification}
@@ -142,21 +110,14 @@ export const AuditPage: React.FC = () => {
 
       {/* Filter Bar */}
       <FilterBar>
-        <div style={{ width: '220px' }}>
+        <div style={{ width: '240px' }}>
           <Select
             value={accion}
             onChange={(e) => setAccion(e.target.value)}
+            aria-label="Acción"
             options={[
               { value: '', label: 'Todas las acciones' },
-              { value: 'CREAR_GIMNASIO', label: 'CREAR_GIMNASIO' },
-              { value: 'CAMBIO_ESTADO_GIMNASIO', label: 'CAMBIO_ESTADO_GIMNASIO' },
-              { value: 'CANCELAR_GIMNASIO', label: 'CANCELAR_GIMNASIO' },
-              { value: 'REGISTRAR_PAGO', label: 'REGISTRAR_PAGO' },
-              { value: 'ANULAR_PAGO', label: 'ANULAR_PAGO' },
-              { value: 'ACTUALIZAR_PRECIO_SUSCRIPCION', label: 'ACTUALIZAR_PRECIO_SUSCRIPCION' },
-              { value: 'REGENERAR_CREDENCIALES', label: 'REGENERAR_CREDENCIALES' },
-              { value: 'CREAR_EJERCICIO', label: 'CREAR_EJERCICIO' },
-              { value: 'IMPORTAR_DATASET_EJERCICIOS', label: 'IMPORTAR_DATASET_EJERCICIOS' },
+              ...ACCIONES_FILTRO.map((a) => ({ value: a, label: etiquetaAccion(a) })),
             ]}
           />
         </div>
@@ -171,8 +132,8 @@ export const AuditPage: React.FC = () => {
         error={error}
         onRetry={refetch}
         onRowClick={(row) => setSelectedLog(row)}
-        emptyTitle="Sin registros de auditoría"
-        emptyDescription="Las acciones realizadas por los operadores quedarán registradas de inmediato."
+        emptyTitle="Sin registros"
+        emptyDescription="Las acciones del equipo quedan registradas aquí al instante."
       />
 
       {/* Pagination */}
@@ -190,8 +151,8 @@ export const AuditPage: React.FC = () => {
         <Modal
           isOpen={!!selectedLog}
           onClose={() => setSelectedLog(null)}
-          title={`Bloque de Auditoría #${selectedLog.id}`}
-          description={`Acción: ${selectedLog.accion} por ${selectedLog.actor_nombre}`}
+          title={`Registro #${selectedLog.id}`}
+          description={`${etiquetaAccion(selectedLog.accion)} · ${selectedLog.actor_nombre} · ${formatFechaHora(selectedLog.created_at)}`}
           maxWidth="640px"
           footer={
             <Button variant="primary" onClick={() => setSelectedLog(null)}>
@@ -212,31 +173,31 @@ export const AuditPage: React.FC = () => {
               }}
             >
               <div>
-                <span style={{ color: 'var(--color-text-tertiary)' }}>Actor: </span>
-                <strong>{selectedLog.actor_nombre}</strong>
+                <span style={{ color: 'var(--color-text-tertiary)' }}>Responsable: </span>
+                <span>{selectedLog.actor_nombre}</span>
               </div>
               <div>
-                <span style={{ color: 'var(--color-text-tertiary)' }}>Timestamp: </span>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{selectedLog.created_at}</span>
+                <span style={{ color: 'var(--color-text-tertiary)' }}>Acción: </span>
+                <span style={{ fontFamily: 'var(--font-code)' }}>{selectedLog.accion}</span>
               </div>
               <div>
-                <span style={{ color: 'var(--color-text-tertiary)' }}>Entidad: </span>
-                <strong>{selectedLog.entidad}</strong>
+                <span style={{ color: 'var(--color-text-tertiary)' }}>Sobre: </span>
+                <span>{etiquetaEntidad(selectedLog.entidad)}</span>
               </div>
               <div>
-                <span style={{ color: 'var(--color-text-tertiary)' }}>Entidad ID: </span>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{selectedLog.entidad_id || '—'}</span>
+                <span style={{ color: 'var(--color-text-tertiary)' }}>ID: </span>
+                <span style={{ fontFamily: 'var(--font-code)' }}>{selectedLog.entidad_id || '—'}</span>
               </div>
             </div>
 
             {/* Cryptographic Hashes */}
             <div>
-              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', marginBottom: '4px' }}>
-                Hash Previo (Encadenamiento):
+              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-medium)', marginBottom: '4px' }}>
+                Hash anterior
               </div>
               <div
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-code)',
                   fontSize: 'var(--font-size-xs)',
                   padding: '8px 12px',
                   backgroundColor: 'var(--color-bg-subtle)',
@@ -245,17 +206,17 @@ export const AuditPage: React.FC = () => {
                   color: 'var(--color-text-secondary)',
                 }}
               >
-                {selectedLog.hash_previo || '0000000000000000000000000000000000000000000000000000000000000000 (Bloque Génesis)'}
+                {selectedLog.hash_previo || '0000000000000000000000000000000000000000000000000000000000000000 (primer registro)'}
               </div>
             </div>
 
             <div>
-              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', marginBottom: '4px' }}>
-                Hash Actual SHA-256:
+              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-medium)', marginBottom: '4px' }}>
+                Hash de este registro (SHA-256)
               </div>
               <div
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-code)',
                   fontSize: 'var(--font-size-xs)',
                   padding: '8px 12px',
                   backgroundColor: 'var(--color-success-light)',
@@ -271,12 +232,12 @@ export const AuditPage: React.FC = () => {
 
             {/* JSON Payload Detail */}
             <div>
-              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-semibold)', marginBottom: '4px' }}>
-                Detalle Técnico (Payload Sanitizado):
+              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'var(--font-weight-medium)', marginBottom: '4px' }}>
+                Detalle
               </div>
               <pre
                 style={{
-                  fontFamily: 'var(--font-mono)',
+                  fontFamily: 'var(--font-code)',
                   fontSize: 'var(--font-size-xs)',
                   padding: '12px',
                   borderRadius: 'var(--radius-md)',

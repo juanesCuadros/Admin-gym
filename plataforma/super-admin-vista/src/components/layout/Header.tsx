@@ -1,18 +1,45 @@
-import React from 'react';
-import { Menu, Sun, Moon, LogOut, Shield, KeyRound } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
+import React, { useState } from 'react';
+import { Menu, Sun, Moon, PanelLeft, Search } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '@/hooks/useTheme';
 import { IconButton } from '@/components/actions/IconButton';
 
 export interface HeaderProps {
+  /** Móvil: abre o cierra el cajón del menú. */
   onToggleSidebar: () => void;
+  /** Escritorio: el menú lateral está fijo abierto. */
+  menuFijo: boolean;
+  onToggleMenuFijo: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
-  const { user, logout } = useAuth();
+/** Nombre de la sección según la ruta, para la miga de pan. */
+const SECCIONES: { prefijo: string; nombre: string }[] = [
+  { prefijo: '/gyms/new', nombre: 'Nuevo gimnasio' },
+  { prefijo: '/gyms', nombre: 'Gimnasios' },
+  { prefijo: '/plan-requests', nombre: 'Solicitudes de plan' },
+  { prefijo: '/plans', nombre: 'Planes' },
+  { prefijo: '/exercises', nombre: 'Catálogo global' },
+  { prefijo: '/audit', nombre: 'Auditoría' },
+  { prefijo: '/cambiar-password', nombre: 'Cambiar contraseña' },
+];
+
+function nombreSeccion(ruta: string): string {
+  if (ruta === '/') return 'Dashboard';
+  return SECCIONES.find((s) => ruta.startsWith(s.prefijo))?.nombre ?? 'Dashboard';
+}
+
+export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, menuFijo, onToggleMenuFijo }) => {
   const { actualTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [busqueda, setBusqueda] = useState('');
+
+  // Usa el filtro `?q=` que ya lee la lista de gimnasios.
+  const buscar = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = busqueda.trim();
+    navigate(q ? `/gyms?q=${encodeURIComponent(q)}` : '/gyms');
+  };
 
   return (
     <header
@@ -28,135 +55,103 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: '12px',
         padding: '0 var(--space-6)',
       }}
     >
-      {/* Left section */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
         <div className="mobile-menu-trigger">
+          <IconButton icon={<Menu size={20} />} aria-label="Abrir menú" onClick={onToggleSidebar} />
+        </div>
+        <div className="desktop-pin-trigger">
           <IconButton
-            icon={<Menu size={20} />}
-            aria-label="Abrir menú"
-            onClick={onToggleSidebar}
+            icon={<PanelLeft size={18} strokeWidth={1.6} />}
+            aria-label={menuFijo ? 'Contraer menú' : 'Fijar menú abierto'}
+            title={menuFijo ? 'Contraer menú' : 'Fijar menú abierto'}
+            aria-pressed={menuFijo}
+            onClick={onToggleMenuFijo}
           />
         </div>
         <div
           style={{
             fontSize: 'var(--font-size-sm)',
-            color: 'var(--color-text-secondary)',
-            fontWeight: 'var(--font-weight-medium)',
+            color: 'var(--color-text-tertiary)',
+            whiteSpace: 'nowrap',
           }}
-          className="header-environment-badge"
         >
-          <span
-            style={{
-              display: 'inline-block',
-              width: '8px',
-              height: '8px',
-              borderRadius: 'var(--radius-full)',
-              backgroundColor: 'var(--color-success)',
-              marginRight: '6px',
-            }}
-          />
-          Producción Interna • MVC
+          Plataforma{' '}
+          <span style={{ color: 'var(--color-text-primary)', fontWeight: 'var(--font-weight-medium)' }}>
+            / {nombreSeccion(pathname)}
+          </span>
         </div>
       </div>
 
-      {/* Right controls */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        {/* Theme Toggle */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <form role="search" onSubmit={buscar} className="header-busqueda">
+          <Search size={16} strokeWidth={1.6} color="var(--color-text-tertiary)" aria-hidden="true" />
+          <label htmlFor="busqueda-global" className="sr-only-header">
+            Buscar gimnasio
+          </label>
+          <input
+            id="busqueda-global"
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar gimnasio o NIT"
+          />
+        </form>
+
         <IconButton
-          icon={actualTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          icon={actualTheme === 'dark' ? <Sun size={18} strokeWidth={1.6} /> : <Moon size={18} strokeWidth={1.6} />}
           aria-label="Cambiar tema"
           size="md"
           onClick={toggleTheme}
         />
-
-        {/* User Info & Logout */}
-        {user && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              paddingLeft: '12px',
-              borderLeft: '1px solid var(--color-border)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-              }}
-            >
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: 'var(--radius-full)',
-                  backgroundColor: 'var(--color-purple-light)',
-                  color: 'var(--color-purple)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 'var(--font-weight-semibold)',
-                  fontSize: 'var(--font-size-xs)',
-                }}
-              >
-                <Shield size={16} />
-              </div>
-
-              <div className="header-user-text">
-                <div
-                  style={{
-                    fontSize: 'var(--font-size-sm)',
-                    fontWeight: 'var(--font-weight-semibold)',
-                    color: 'var(--color-text-primary)',
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {user.nombre}
-                </div>
-                <div
-                  style={{
-                    fontSize: 'var(--font-size-2xs)',
-                    color: 'var(--color-text-tertiary)',
-                  }}
-                >
-                  {user.correo}
-                </div>
-              </div>
-            </div>
-
-            <IconButton
-              icon={<KeyRound size={16} />}
-              aria-label="Cambiar contraseña"
-              title="Cambiar contraseña"
-              size="sm"
-              onClick={() => navigate('/cambiar-password')}
-            />
-            <IconButton
-              icon={<LogOut size={16} />}
-              aria-label="Cerrar sesión"
-              size="sm"
-              onClick={logout}
-              style={{ color: 'var(--color-error)' }}
-            />
-          </div>
-        )}
       </div>
 
       <style>{`
+        .header-busqueda {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          width: 280px;
+          height: 40px;
+          padding: 0 12px;
+          box-sizing: border-box;
+          border: 1px solid var(--color-border);
+          border-radius: 10px;
+          background-color: var(--color-bg-card);
+        }
+        .header-busqueda:focus-within {
+          border-color: var(--color-action);
+          box-shadow: 0 0 0 3px var(--color-action-focus);
+        }
+        .header-busqueda input {
+          flex: 1;
+          min-width: 0;
+          border: none;
+          outline: none;
+          background: transparent;
+          font-family: inherit;
+          font-size: var(--font-size-sm);
+          color: var(--color-text-primary);
+        }
+        .sr-only-header {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip: rect(0 0 0 0);
+          white-space: nowrap;
+        }
         @media (min-width: 901px) {
-          .mobile-menu-trigger {
-            display: none;
-          }
+          .mobile-menu-trigger { display: none; }
+        }
+        @media (max-width: 900px) {
+          .desktop-pin-trigger { display: none; }
         }
         @media (max-width: 640px) {
-          .header-user-text, .header-environment-badge {
-            display: none;
-          }
+          .header-busqueda { display: none; }
         }
       `}</style>
     </header>

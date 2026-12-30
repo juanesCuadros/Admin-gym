@@ -67,6 +67,16 @@ export const GymListPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textoDebounced]);
 
+  // Búsqueda lanzada desde el encabezado estando ya en esta página: llega solo por la URL.
+  const qUrl = searchParams.get('q') || '';
+  useEffect(() => {
+    if (qUrl !== search) {
+      setTexto(qUrl);
+      setSearch(qUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qUrl]);
+
   // Los filtros quedan en la URL para poder compartir o volver al mismo listado.
   useEffect(() => {
     const p = new URLSearchParams();
@@ -86,19 +96,16 @@ export const GymListPage: React.FC = () => {
     columnaPlan,
     columnaJefe,
     {
-      id: 'ciudad',
-      header: 'Ciudad',
-      render: (row) => <span>{row.ciudad || '—'}</span>,
-    },
-    {
       id: 'acciones',
       header: '',
       align: 'right',
       render: (row) => (
-        <Link to={`/gyms/${row.id}`} onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="sm" rightIcon={<ChevronRight size={14} />}>
-            Ficha
-          </Button>
+        <Link
+          to={`/gyms/${row.id}`}
+          onClick={(e) => e.stopPropagation()}
+          style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-action)', whiteSpace: 'nowrap' }}
+        >
+          Ver ficha
         </Link>
       ),
     },
@@ -108,11 +115,11 @@ export const GymListPage: React.FC = () => {
     <PageContainer>
       <PageHeader
         title="Gimnasios"
-        subtitle="Ordenados por urgencia: bloqueados, en gracia, pruebas por vencer y por vencer primero."
+        subtitle="Los que requieren atención aparecen primero."
         actions={
           <Link to="/gyms/new">
             <Button variant="primary" leftIcon={<PlusCircle size={16} />}>
-              Crear gimnasio
+              Nuevo gimnasio
             </Button>
           </Link>
         }
@@ -123,7 +130,7 @@ export const GymListPage: React.FC = () => {
           value={texto}
           onChange={setTexto}
           onClear={() => setTexto('')}
-          placeholder="Buscar por nombre, subdominio, NIT o ciudad…"
+          placeholder="Nombre, subdominio, NIT o ciudad"
           style={{ maxWidth: '320px' }}
         />
 
@@ -145,7 +152,7 @@ export const GymListPage: React.FC = () => {
             onChange={(e) => setEstadoCalculado(e.target.value as FiltroEstadoCalculado | '')}
             aria-label="Estado calculado"
             options={[
-              { value: '', label: 'Estado calculado: todos' },
+              { value: '', label: 'Pago: todos' },
               ...CALCULADOS.map((c) => ({ value: c, label: ETIQUETA_ESTADO_CALCULADO[c] })),
             ]}
           />

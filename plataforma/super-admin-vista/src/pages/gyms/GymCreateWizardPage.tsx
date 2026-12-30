@@ -459,7 +459,7 @@ export const GymCreateWizardPage: React.FC = () => {
     <PageContainer>
       <PageHeader
         title="Crear gimnasio"
-        subtitle="Alta asistida en 4 pasos: identidad, imagen pública, cuenta del Jefe y suscripción (SA-RF-04)."
+        subtitle="Cuatro pasos: identidad, imagen pública, cuenta del Jefe y suscripción."
         breadcrumbs={
           <Breadcrumbs
             items={[

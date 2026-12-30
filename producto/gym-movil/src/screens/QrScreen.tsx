@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SvgXml } from 'react-native-svg';
 import { BottomTabBar, MainTabKey } from '../components/BottomTabBar';
+import { Aparecer, Esqueleto } from '../components/animaciones';
+import { BotonSecundario, EstadoVacio, Tarjeta, Titulo } from '../components/ui';
 import { esErrorDeRed } from '../api/client';
 import { portalService, qrGuardado } from '../api/portal.service';
 import { useAuth } from '../context/AuthContext';
@@ -26,6 +28,10 @@ interface Props {
 
 const codigoDe = (err: any): string | undefined =>
   err?.response?.data?.error?.codigo ?? err?.response?.data?.detail?.codigo;
+
+// La tarjeta del QR es blanca también en modo oscuro: así el lector lo toma mejor. Sus colores son fijos.
+const TEXTO_SOBRE_BLANCO = '#17171A';
+const TEXTO_SOBRE_BLANCO_2 = '#5E5E63';
 
 export const QrScreen: React.FC<Props> = ({ onSelectTab }) => {
   const { colors } = useTheme();
@@ -70,62 +76,95 @@ export const QrScreen: React.FC<Props> = ({ onSelectTab }) => {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.contenido}>
-        <Text style={[styles.titulo, { color: colors.text }]}>Tu QR de entrada</Text>
-        <Text style={[styles.sub, { color: colors.textSecondary }]}>
-          Muéstralo en recepción. Sube el brillo de la pantalla si el lector no lo toma.
-        </Text>
+        <Titulo subtitulo="Muéstralo en el lector de la recepción.">Tu QR de entrada</Titulo>
 
         {estado === 'cargando' && !credencial && (
-          <View style={styles.centro}>
-            <ActivityIndicator size="large" color={colors.primary} />
+          <View style={[styles.qrTarjeta, { borderColor: colors.border, backgroundColor: colors.surface }]} accessibilityLabel="Cargando tu QR">
+            <Esqueleto alto={230} ancho={230} radio={12} />
+            <Esqueleto alto={16} ancho="45%" style={{ marginTop: 18 }} />
+            <Esqueleto alto={12} ancho="35%" style={{ marginTop: 8 }} />
           </View>
         )}
 
         {credencial && (estado === 'listo' || estado === 'cargando') && (
-          <View style={[styles.tarjeta, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={styles.qrFondo}>
-              <SvgXml xml={credencial.svg} width="100%" height="100%" />
+          <Aparecer key={credencial.serie}>
+            <View style={[styles.qrTarjeta, { borderColor: colors.border }]}>
+              <View style={[styles.estado, { backgroundColor: vencido ? '#FDECEC' : '#E7F5EC' }]}>
+                <View style={[styles.estadoPunto, { backgroundColor: vencido ? '#B91C1C' : '#15803D' }]} />
+                <Text style={[styles.estadoTexto, { color: vencido ? '#B91C1C' : '#15803D' }]}>
+                  {vencido ? 'Vencido' : 'Activo'}
+                </Text>
+              </View>
+              <View style={styles.qrCaja}>
+                <SvgXml xml={credencial.svg} width="100%" height="100%" />
+              </View>
+              <Text style={styles.nombre} numberOfLines={1}>
+                {nombre}
+              </Text>
+              <Text style={[styles.vence, vencido && { color: '#B91C1C', fontWeight: '700' }]}>
+                {vencido
+                  ? `Tu plan venció el ${fechaLarga(credencial.vence)}`
+                  : `Válido hasta el ${fechaLarga(credencial.vence)}`}
+              </Text>
             </View>
-            <Text style={[styles.nombre, { color: colors.text }]} numberOfLines={1}>
-              {nombre}
-            </Text>
-            <Text style={[styles.vence, { color: vencido ? colors.error : colors.textSecondary }]}>
-              {vencido ? `Tu plan venció el ${fechaLarga(credencial.vence)}` : `Plan vigente hasta el ${fechaLarga(credencial.vence)}`}
-            </Text>
             {sinConexion && (
-              <View style={[styles.aviso, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
+              <View style={[styles.aviso, { backgroundColor: colors.warningSoft }]}>
                 <Ionicons name="cloud-offline-outline" size={16} color={colors.warning} />
                 <Text style={[styles.avisoTexto, { color: colors.warning }]}>
                   Sin conexión: es el QR guardado {haceCuanto(credencial.guardado_en)}.
                 </Text>
               </View>
             )}
-          </View>
+          </Aparecer>
         )}
 
         {estado === 'sin_membresia' && (
-          <Mensaje
-            icono="card-outline"
-            titulo="Aún no tienes un plan"
-            texto="Cuando el gimnasio te registre un plan, aquí aparece tu QR de entrada."
-          />
+          <Aparecer>
+          <Tarjeta>
+            <EstadoVacio
+              icono="card-outline"
+              titulo="Aún no tienes un plan"
+              texto="Cuando el gimnasio te registre un plan, aquí aparece tu QR de entrada."
+            />
+          </Tarjeta>
+          </Aparecer>
         )}
         {estado === 'no_configurado' && (
-          <Mensaje
-            icono="qr-code-outline"
-            titulo="El QR todavía no está disponible"
-            texto="Tu gimnasio aún no activa la entrada con QR. Pregunta en recepción."
-          />
+          <Aparecer>
+          <Tarjeta>
+            <EstadoVacio
+              icono="qr-code-outline"
+              titulo="El QR aún no está disponible"
+              texto="Tu gimnasio todavía no activa la entrada con QR. Pregunta en recepción."
+            />
+          </Tarjeta>
+          </Aparecer>
         )}
         {estado === 'error' && (
-          <Mensaje icono="alert-circle-outline" titulo="No pudimos cargar tu QR" texto="Revisa tu conexión e intenta de nuevo." />
+          <Aparecer>
+          <Tarjeta>
+            <EstadoVacio
+              icono="cloud-offline-outline"
+              titulo="No pudimos cargar tu QR"
+              texto="Revisa tu conexión e intenta de nuevo."
+            />
+          </Tarjeta>
+          </Aparecer>
         )}
 
-        {estado !== 'cargando' && (
-          <TouchableOpacity style={[styles.boton, { borderColor: colors.border }]} onPress={cargar}>
-            <Ionicons name="refresh" size={16} color={colors.text} />
-            <Text style={[styles.botonTexto, { color: colors.text }]}>Actualizar</Text>
-          </TouchableOpacity>
+        {(estado !== 'cargando' || !!credencial) && (
+          <BotonSecundario
+            texto={estado === 'cargando' ? 'Actualizando…' : 'Actualizar'}
+            icono="refresh"
+            girando={estado === 'cargando'}
+            onPress={() => estado !== 'cargando' && cargar()}
+            style={{ marginTop: 14 }}
+          />
+        )}
+        {estado === 'listo' && !!credencial?.guardado_en && !sinConexion && (
+          <Text style={[styles.actualizado, { color: colors.textMuted }]}>
+            Actualizado {haceCuanto(credencial.guardado_en)}
+          </Text>
         )}
       </ScrollView>
       <BottomTabBar activeTab="qr" onSelectTab={onSelectTab} />
@@ -133,43 +172,36 @@ export const QrScreen: React.FC<Props> = ({ onSelectTab }) => {
   );
 };
 
-const Mensaje: React.FC<{ icono: keyof typeof Ionicons.glyphMap; titulo: string; texto: string }> = ({
-  icono,
-  titulo,
-  texto,
-}) => {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.tarjeta, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Ionicons name={icono} size={40} color={colors.textSecondary} />
-      <Text style={[styles.nombre, { color: colors.text, marginTop: 12 }]}>{titulo}</Text>
-      <Text style={[styles.vence, { color: colors.textSecondary, textAlign: 'center' }]}>{texto}</Text>
-    </View>
-  );
-};
-
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   contenido: { padding: 20, paddingBottom: 32 },
-  titulo: { fontSize: 22, fontWeight: '800' },
-  sub: { fontSize: 13, marginTop: 4, marginBottom: 18 },
-  centro: { paddingVertical: 60, alignItems: 'center' },
-  tarjeta: { borderWidth: 1, borderRadius: 18, padding: 20, alignItems: 'center' },
-  // El QR va sobre blanco (el SVG no trae fondo) y con margen: así lo lee el lector desde la pantalla.
-  qrFondo: { width: '100%', aspectRatio: 1, backgroundColor: '#FFFFFF', borderRadius: 12, padding: 12 },
-  nombre: { fontSize: 17, fontWeight: '800', marginTop: 14 },
-  vence: { fontSize: 13, marginTop: 4 },
-  aviso: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 10, borderRadius: 10, marginTop: 12 },
-  avisoTexto: { fontSize: 12, flex: 1 },
-  boton: {
+  qrTarjeta: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderRadius: 24,
+    paddingTop: 40,
+    paddingHorizontal: 24,
+    paddingBottom: 22,
+    alignItems: 'center',
+  },
+  estado: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
-    borderWidth: 1,
+    height: 24,
+    paddingHorizontal: 10,
     borderRadius: 12,
-    height: 44,
-    marginTop: 16,
   },
-  botonTexto: { fontSize: 14, fontWeight: '700' },
+  estadoPunto: { width: 6, height: 6, borderRadius: 3 },
+  estadoTexto: { fontSize: 12, fontWeight: '700' },
+  // El SVG no trae fondo: va sobre blanco y con margen, así lo lee el lector desde la pantalla.
+  qrCaja: { width: '100%', aspectRatio: 1, backgroundColor: '#FFFFFF', padding: 6 },
+  nombre: { fontSize: 17, fontWeight: '800', marginTop: 16, color: TEXTO_SOBRE_BLANCO },
+  vence: { fontSize: 13, marginTop: 4, color: TEXTO_SOBRE_BLANCO_2 },
+  aviso: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, marginTop: 12 },
+  avisoTexto: { fontSize: 12, flex: 1, lineHeight: 17 },
+  actualizado: { fontSize: 12, textAlign: 'center', marginTop: 10 },
 });

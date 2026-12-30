@@ -1,31 +1,36 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  Modal,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  authApi,
-  extractApiError,
-  MedicionesPortalResponse,
-} from '../api/client';
+import { authApi, extractApiError, MedicionesPortalResponse } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import { BottomTabBar, MainTabKey } from '../components/BottomTabBar';
-import { calcularMusculoPct, ProgressChart } from '../components/ProgressChart';
+import { Aparecer, Esqueleto, EsqueletoLista, EsqueletoTarjeta, Presionable } from '../components/animaciones';
+import { calcularMusculoPct, ChartMetricKey, ProgressChart, valorMetrica } from '../components/ProgressChart';
+import {
+  AvisoError,
+  BotonPrimario,
+  Campo,
+  EstadoVacio,
+  FilaLista,
+  HojaModal,
+  Seccion,
+  Segmentado,
+  Tarjeta,
+  Titulo,
+  numero,
+} from '../components/ui';
+import { fechaCorta } from '../utils/formato';
 
 interface MeasurementsScreenProps {
   onSelectTab: (tab: MainTabKey) => void;
 }
+
+const SEXOS = [
+  { key: 'M', label: 'Masculino' },
+  { key: 'F', label: 'Femenino' },
+] as const;
 
 export const MeasurementsScreen: React.FC<MeasurementsScreenProps> = ({ onSelectTab }) => {
   const { perfil, recargarPerfil } = useAuth();
@@ -35,10 +40,13 @@ export const MeasurementsScreen: React.FC<MeasurementsScreenProps> = ({ onSelect
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Modal de nueva medición
+  // Hoja de nueva medición
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [verPerimetros, setVerPerimetros] = useState(false);
+  const [metrica, setMetrica] = useState<ChartMetricKey>('imc');
+  const [actualizando, setActualizando] = useState(false);
 
   const [peso, setPeso] = useState('');
   const [alturaCm, setAlturaCm] = useState('');
@@ -65,6 +73,12 @@ export const MeasurementsScreen: React.FC<MeasurementsScreenProps> = ({ onSelect
     cargarMediciones();
   }, [cargarMediciones]);
 
+  const actualizar = async () => {
+    setActualizando(true);
+    await cargarMediciones();
+    setActualizando(false);
+  };
+
   const abrirModal = () => {
     const altInicial = data?.resumen?.altura_cm ?? perfil?.altura_cm;
     const sexoInicial = data?.resumen?.sexo ?? perfil?.sexo;
@@ -76,6 +90,7 @@ export const MeasurementsScreen: React.FC<MeasurementsScreenProps> = ({ onSelect
     setPecho('');
     setBrazo('');
     setPierna('');
+    setVerPerimetros(false);
     setModalError(null);
     setModalOpen(true);
   };
@@ -124,323 +139,229 @@ export const MeasurementsScreen: React.FC<MeasurementsScreenProps> = ({ onSelect
 
   const historial = data?.historial || [];
   const ultima = historial[0] || null;
-  const imcActual = ultima?.imc != null ? Number(ultima.imc).toFixed(1) : '—';
-  const grasaActual = ultima?.grasa_pct != null ? `${Number(ultima.grasa_pct).toFixed(1)}%` : '—';
-  const musculoPctVal = ultima ? calcularMusculoPct(ultima) : null;
-  const musculoActual = musculoPctVal !== null ? `${musculoPctVal.toFixed(1)}%` : '—';
+  const tarjetas: { key: ChartMetricKey; etiqueta: string; unidad: string }[] = [
+    { key: 'imc', etiqueta: 'IMC', unidad: '' },
+    { key: 'grasa_pct', etiqueta: 'Grasa', unidad: ' %' },
+    { key: 'musculo_pct', etiqueta: 'Músculo', unidad: ' %' },
+  ];
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Encabezado + Acción de Registrar */}
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={[styles.headerKicker, { color: colors.accent }]}>MI EVOLUCIÓN</Text>
-            <Text style={[styles.headerTitle, { color: colors.text }]}>Mediciones y Progreso</Text>
-          </View>
-
-          <TouchableOpacity
-            style={[styles.addBtn, { backgroundColor: colors.primary }]}
-            onPress={abrirModal}
-          >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={styles.addBtnText}>Nueva medida</Text>
-          </TouchableOpacity>
-        </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={actualizando}
+            onRefresh={actualizar}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
+          />
+        }
+      >
+        <Titulo
+          derecha={
+            <Presionable
+              onPress={abrirModal}
+              accessibilityRole="button"
+              accessibilityLabel="Nueva medición"
+              style={[styles.nueva, { backgroundColor: colors.primary }]}
+            >
+              <Ionicons name="add" size={17} color={colors.onPrimary} />
+              <Text style={[styles.nuevaTexto, { color: colors.onPrimary }]}>Nueva</Text>
+            </Presionable>
+          }
+        >
+          Mediciones
+        </Titulo>
 
         {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color={colors.primary} />
+          <View accessibilityLabel="Cargando tus mediciones">
+            <View style={styles.tarjetas}>
+              {[0, 1, 2].map((i) => (
+                <View key={i} style={[styles.tarjetaMetrica, { backgroundColor: colors.surfaceSubtle, borderColor: 'transparent' }]}>
+                  <Esqueleto alto={10} ancho="50%" />
+                  <Esqueleto alto={18} ancho="70%" style={{ marginTop: 8 }} />
+                </View>
+              ))}
+            </View>
+            <EsqueletoTarjeta lineas={5} style={{ marginTop: 12 }} />
+            <EsqueletoLista filas={3} style={{ marginTop: 24 }} />
           </View>
         ) : error ? (
-          <View style={[styles.errorBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-            <Ionicons name="alert-circle-outline" size={20} color={colors.error} />
-            <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
-          </View>
+          <AvisoError texto={error} />
         ) : (
-          <>
-            {/* Resumen actual de las 3 métricas clave */}
-            <View style={styles.metricsSummaryRow}>
-              <View style={[styles.metricMiniCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.metricMiniLabel, { color: colors.textSecondary }]}>IMC</Text>
-                <Text style={[styles.metricMiniVal, { color: colors.text }]}>{imcActual}</Text>
-              </View>
-
-              <View style={[styles.metricMiniCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.metricMiniLabel, { color: colors.textSecondary }]}>% Grasa</Text>
-                <Text style={[styles.metricMiniVal, { color: colors.primary }]}>{grasaActual}</Text>
-              </View>
-
-              <View style={[styles.metricMiniCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.metricMiniLabel, { color: colors.textSecondary }]}>% Músculo</Text>
-                <Text style={[styles.metricMiniVal, { color: colors.accent }]}>{musculoActual}</Text>
-              </View>
+          <Aparecer>
+            {/* Últimos valores: tocar una tarjeta cambia la gráfica */}
+            <View style={styles.tarjetas}>
+              {tarjetas.map((t) => {
+                const activa = t.key === metrica;
+                const v = ultima ? valorMetrica(ultima, t.key) : null;
+                return (
+                  <Presionable
+                    key={t.key}
+                    onPress={() => setMetrica(t.key)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: activa }}
+                    style={[
+                      styles.tarjetaMetrica,
+                      activa
+                        ? { backgroundColor: colors.surface, borderColor: colors.primary }
+                        : { backgroundColor: colors.surfaceSubtle, borderColor: 'transparent' },
+                    ]}
+                  >
+                    <Text style={[styles.tarjetaEtiqueta, { color: activa ? colors.primary : colors.textMuted }]}>
+                      {t.etiqueta}
+                    </Text>
+                    <Text style={[styles.tarjetaValor, { color: colors.text }]} numberOfLines={1}>
+                      {v !== null ? `${numero(v)}${t.unidad}` : '—'}
+                    </Text>
+                  </Presionable>
+                );
+              })}
             </View>
 
-            {/* Gráfico interactivo de progreso (IMC | % Grasa | % Músculo) */}
-            <ProgressChart historial={historial} />
+            {/* Gráfica de la métrica elegida */}
+            {historial.length > 0 && (
+              <Aparecer key={metrica} duracion={260}>
+                <ProgressChart historial={historial} metrica={metrica} />
+              </Aparecer>
+            )}
 
-            {/* Historial de tomas */}
-            <View style={styles.historyHeader}>
-              <Text style={[styles.sectionHeading, { color: colors.text }]}>Historial de mediciones</Text>
-              <Text style={[styles.countLabel, { color: colors.textMuted }]}>
-                {historial.length} {historial.length === 1 ? 'registro' : 'registros'}
-              </Text>
-            </View>
+            {/* Historial */}
+            <Seccion
+              derecha={
+                historial.length > 0
+                  ? `${historial.length} ${historial.length === 1 ? 'registro' : 'registros'}`
+                  : undefined
+              }
+            >
+              Historial
+            </Seccion>
 
             {historial.length === 0 ? (
-              <View style={[styles.emptyHistoryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Ionicons name="scale-outline" size={30} color={colors.textMuted} />
-                <Text style={[styles.emptyHistoryTitle, { color: colors.text }]}>
-                  Aún no tienes mediciones
-                </Text>
-                <Text style={[styles.emptyHistorySub, { color: colors.textSecondary }]}>
-                  Toca «Nueva medida» arriba para registrar tu peso y empezar a ver tus gráficas de IMC, % grasa y % músculo.
-                </Text>
-              </View>
+              <Tarjeta>
+                <EstadoVacio
+                  icono="trending-up-outline"
+                  titulo="Aún no tienes mediciones"
+                  texto="Toca «Nueva» para registrar tu peso y empezar a ver tu evolución."
+                />
+              </Tarjeta>
             ) : (
-              historial.map((item) => {
-                const mPct = calcularMusculoPct(item);
-                const perimetros = [
-                  item.cintura != null ? `Cintura ${Number(item.cintura).toFixed(0)} cm` : null,
-                  item.pecho != null ? `Pecho ${Number(item.pecho).toFixed(0)} cm` : null,
-                  item.brazo != null ? `Brazo ${Number(item.brazo).toFixed(0)} cm` : null,
-                  item.pierna != null ? `Pierna ${Number(item.pierna).toFixed(0)} cm` : null,
-                ].filter(Boolean);
+              <Tarjeta style={styles.lista}>
+                {historial.map((item, i) => {
+                  const mPct = calcularMusculoPct(item);
+                  const composicion = [
+                    item.grasa_pct != null ? `Grasa ${numero(item.grasa_pct)} %` : null,
+                    mPct !== null ? `Músc. ${numero(mPct)} %` : null,
+                  ].filter(Boolean);
+                  const perimetros = [
+                    item.cintura != null ? `cintura ${numero(item.cintura, 0)}` : null,
+                    item.cadera != null ? `cadera ${numero(item.cadera, 0)}` : null,
+                    item.pecho != null ? `pecho ${numero(item.pecho, 0)}` : null,
+                    item.brazo != null ? `brazo ${numero(item.brazo, 0)}` : null,
+                    item.pierna != null ? `pierna ${numero(item.pierna, 0)}` : null,
+                  ].filter(Boolean);
+                  const origen = item.origen === 'staff' ? 'Tomada en el gimnasio' : 'Registrada por ti';
 
-                return (
-                  <View
-                    key={item.id}
-                    style={[styles.historyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                  >
-                    <View style={styles.historyCardTop}>
-                      <View style={styles.historyDateRow}>
-                        <Ionicons name="calendar-outline" size={15} color={colors.accent} />
-                        <Text style={[styles.historyDate, { color: colors.text }]}>{item.fecha}</Text>
-                      </View>
-                      <View style={[styles.originBadge, { backgroundColor: colors.surfaceSubtle }]}>
-                        <Text style={[styles.originText, { color: colors.textSecondary }]}>
-                          {item.origen === 'staff' ? 'Tomada en sede' : 'Registrada por ti'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.historyMetricsGrid}>
-                      <View style={styles.historyMetricCol}>
-                        <Text style={[styles.hmLabel, { color: colors.textMuted }]}>Peso</Text>
-                        <Text style={[styles.hmValue, { color: colors.text }]}>
-                          {item.peso != null ? `${Number(item.peso).toFixed(1)} kg` : '—'}
-                        </Text>
-                      </View>
-                      <View style={styles.historyMetricCol}>
-                        <Text style={[styles.hmLabel, { color: colors.textMuted }]}>IMC</Text>
-                        <Text style={[styles.hmValue, { color: colors.text }]}>
-                          {item.imc != null ? Number(item.imc).toFixed(1) : '—'}
-                        </Text>
-                      </View>
-                      <View style={styles.historyMetricCol}>
-                        <Text style={[styles.hmLabel, { color: colors.textMuted }]}>% Grasa</Text>
-                        <Text style={[styles.hmValue, { color: colors.primary }]}>
-                          {item.grasa_pct != null ? `${Number(item.grasa_pct).toFixed(1)}%` : '—'}
-                        </Text>
-                      </View>
-                      <View style={styles.historyMetricCol}>
-                        <Text style={[styles.hmLabel, { color: colors.textMuted }]}>% Músculo</Text>
-                        <Text style={[styles.hmValue, { color: colors.accent }]}>
-                          {mPct !== null ? `${mPct.toFixed(1)}%` : '—'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {perimetros.length > 0 && (
-                      <Text style={[styles.perimetrosLine, { color: colors.textSecondary }]}>
-                        {perimetros.join(' · ')}
-                      </Text>
-                    )}
-                  </View>
-                );
-              })
+                  return (
+                    <FilaLista
+                      key={item.id}
+                      titulo={fechaCorta(item.fecha)}
+                      detalle={perimetros.length > 0 ? `${origen} · ${perimetros.join(', ')} cm` : origen}
+                      valor={item.peso != null ? `${numero(item.peso)} kg` : '—'}
+                      valorDetalle={
+                        composicion.length > 0
+                          ? composicion.join(' · ')
+                          : item.imc != null
+                            ? `IMC ${numero(item.imc)}`
+                            : undefined
+                      }
+                      ultima={i === historial.length - 1}
+                    />
+                  );
+                })}
+              </Tarjeta>
             )}
-          </>
+          </Aparecer>
         )}
       </ScrollView>
 
-      {/* Barra de navegación inferior */}
       <BottomTabBar activeTab="mediciones" onSelectTab={onSelectTab} />
 
-      {/* Modal para registrar nueva medición */}
-      <Modal
+      {/* Hoja para registrar una nueva medición */}
+      <HojaModal
         visible={modalOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setModalOpen(false)}
+        titulo="Nueva medición"
+        onCerrar={() => setModalOpen(false)}
+        pie={
+          <BotonPrimario
+            texto="Guardar medición"
+            onPress={handleGuardarMedida}
+            cargando={saving}
+            deshabilitado={!peso.trim()}
+          />
+        }
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalOverlay}
-        >
-          <View style={[styles.modalSheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Registrar nueva medición</Text>
-              <TouchableOpacity onPress={() => setModalOpen(false)} style={styles.closeBtn}>
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
+        {modalError && <AvisoError texto={modalError} style={{ marginBottom: 14 }} />}
+
+        <View style={styles.row2}>
+          <Campo
+            etiqueta="Peso (kg)"
+            value={peso}
+            onChangeText={setPeso}
+            keyboardType="decimal-pad"
+            placeholder="Ej. 73,2"
+            autoFocus
+          />
+          <Campo
+            etiqueta="Estatura (cm)"
+            value={alturaCm}
+            onChangeText={setAlturaCm}
+            keyboardType="decimal-pad"
+            placeholder="Ej. 172"
+          />
+        </View>
+
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Sexo biológico</Text>
+        <Segmentado opciones={SEXOS} valor={sexo} onCambio={setSexo} />
+        <Text style={[styles.hint, { color: colors.textMuted }]}>Se usa para calcular tu % de grasa y músculo.</Text>
+
+        {!verPerimetros ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setVerPerimetros(true)}
+            style={[styles.perimetrosBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <View style={[styles.perimetrosIcono, { backgroundColor: colors.surfaceSubtle }]}>
+              <Ionicons name="resize-outline" size={18} color={colors.textSecondary} />
             </View>
-
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {modalError && (
-                <View style={[styles.errorBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)', marginBottom: 12 }]}>
-                  <Ionicons name="alert-circle-outline" size={18} color={colors.error} />
-                  <Text style={[styles.errorText, { color: colors.error }]}>{modalError}</Text>
-                </View>
-              )}
-
-              <View style={styles.row2}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Peso (kg) *</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.primary, backgroundColor: colors.surfaceSubtle }]}
-                    value={peso}
-                    onChangeText={setPeso}
-                    keyboardType="decimal-pad"
-                    placeholder="Ej. 73.2"
-                    placeholderTextColor={colors.textMuted}
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Estatura (cm) *</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                    value={alturaCm}
-                    onChangeText={setAlturaCm}
-                    keyboardType="decimal-pad"
-                    placeholder="Ej. 172"
-                    placeholderTextColor={colors.textMuted}
-                  />
-                </View>
-              </View>
-
-              <View style={{ marginTop: 12 }}>
-                <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-                  Sexo biológico (para cálculo de % grasa y % músculo)
-                </Text>
-                <View style={styles.row2}>
-                  {(
-                    [
-                      { key: 'M', label: 'Masculino' },
-                      { key: 'F', label: 'Femenino' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = sexo === opt.key;
-                    return (
-                      <TouchableOpacity
-                        key={opt.key}
-                        onPress={() => setSexo(opt.key)}
-                        style={[
-                          styles.sexBtn,
-                          {
-                            backgroundColor: active ? colors.primary : colors.surfaceSubtle,
-                            borderColor: active ? colors.primary : colors.border,
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.sexBtnText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <Text style={[styles.subHeading, { color: colors.textSecondary }]}>
-                Perímetros opcionales en cm (mejoran precisión de % grasa)
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.perimetrosTitulo, { color: colors.text }]}>Agregar perímetros</Text>
+              <Text style={[styles.hint, { color: colors.textMuted, marginTop: 2 }]}>
+                Opcional · mejoran el cálculo de % grasa
               </Text>
-
-              <View style={styles.row2}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Cintura</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                    value={cintura}
-                    onChangeText={setCintura}
-                    keyboardType="decimal-pad"
-                    placeholder="cm"
-                    placeholderTextColor={colors.textMuted}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Cadera</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                    value={cadera}
-                    onChangeText={setCadera}
-                    keyboardType="decimal-pad"
-                    placeholder="cm"
-                    placeholderTextColor={colors.textMuted}
-                  />
-                </View>
-              </View>
-
-              <View style={[styles.row2, { marginTop: 10 }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Pecho</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                    value={pecho}
-                    onChangeText={setPecho}
-                    keyboardType="decimal-pad"
-                    placeholder="cm"
-                    placeholderTextColor={colors.textMuted}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Brazo</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                    value={brazo}
-                    onChangeText={setBrazo}
-                    keyboardType="decimal-pad"
-                    placeholder="cm"
-                    placeholderTextColor={colors.textMuted}
-                  />
-                </View>
-              </View>
-
-              <View style={{ marginTop: 10, marginBottom: 18 }}>
-                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Pierna</Text>
-                <TextInput
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
-                  value={pierna}
-                  onChangeText={setPierna}
-                  keyboardType="decimal-pad"
-                  placeholder="cm"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </View>
-
-              <TouchableOpacity
-                style={[
-                  styles.saveButton,
-                  { backgroundColor: colors.primary, opacity: saving || !peso.trim() ? 0.65 : 1 },
-                ]}
-                onPress={handleGuardarMedida}
-                disabled={saving || !peso.trim()}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                    <Text style={styles.saveButtonText}>Guardar medición</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
+            </View>
+            <Ionicons name="add" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.perimetros}>
+            <Text style={[styles.label, { color: colors.textSecondary, marginTop: 0 }]}>Perímetros en cm (opcional)</Text>
+            <View style={styles.row2}>
+              <Campo etiqueta="Cintura" value={cintura} onChangeText={setCintura} keyboardType="decimal-pad" placeholder="cm" />
+              <Campo etiqueta="Cadera" value={cadera} onChangeText={setCadera} keyboardType="decimal-pad" placeholder="cm" />
+            </View>
+            <View style={[styles.row2, { marginTop: 12 }]}>
+              <Campo etiqueta="Pecho" value={pecho} onChangeText={setPecho} keyboardType="decimal-pad" placeholder="cm" />
+              <Campo etiqueta="Brazo" value={brazo} onChangeText={setBrazo} keyboardType="decimal-pad" placeholder="cm" />
+            </View>
+            <View style={[styles.row2, { marginTop: 12 }]}>
+              <Campo etiqueta="Pierna" value={pierna} onChangeText={setPierna} keyboardType="decimal-pad" placeholder="cm" />
+              <View style={{ flex: 1 }} />
+            </View>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        )}
+      </HojaModal>
     </SafeAreaView>
   );
 };
@@ -448,142 +369,26 @@ export const MeasurementsScreen: React.FC<MeasurementsScreenProps> = ({ onSelect
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 28 },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  headerKicker: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  headerTitle: { fontSize: 23, fontWeight: '800', marginTop: 2 },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    height: 40,
-    borderRadius: 12,
-    gap: 5,
-  },
-  addBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  centerBox: { paddingVertical: 60, alignItems: 'center' },
-  errorBox: {
+  nueva: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 38, paddingHorizontal: 14, borderRadius: 19 },
+  nuevaTexto: { fontSize: 13, fontWeight: '800' },
+  tarjetas: { flexDirection: 'row', gap: 8 },
+  tarjetaMetrica: { flex: 1, borderRadius: 14, borderWidth: 1.5, paddingVertical: 12, paddingHorizontal: 14 },
+  tarjetaEtiqueta: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
+  tarjetaValor: { fontSize: 20, fontWeight: '800', marginTop: 4 },
+  lista: { paddingVertical: 0 },
+  row2: { flexDirection: 'row', gap: 12 },
+  label: { fontSize: 12, fontWeight: '700', marginTop: 18, marginBottom: 6 },
+  hint: { fontSize: 12, marginTop: 6, lineHeight: 17 },
+  perimetrosBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: 12,
-    gap: 8,
-  },
-  errorText: { fontSize: 13, flex: 1 },
-  metricsSummaryRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  metricMiniCard: {
-    flex: 1,
+    gap: 12,
     borderWidth: 1,
     borderRadius: 14,
-    padding: 12,
-    alignItems: 'center',
-  },
-  metricMiniLabel: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
-  metricMiniVal: { fontSize: 18, fontWeight: '800', marginTop: 4 },
-  historyHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionHeading: { fontSize: 16, fontWeight: '700' },
-  countLabel: { fontSize: 12, fontWeight: '600' },
-  emptyHistoryCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 24,
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyHistoryTitle: { fontSize: 15, fontWeight: '700' },
-  emptyHistorySub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
-  historyCard: {
-    borderWidth: 1,
-    borderRadius: 16,
     padding: 14,
-    marginBottom: 10,
+    marginTop: 18,
   },
-  historyCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  historyDateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  historyDate: { fontSize: 14, fontWeight: '700' },
-  originBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  originText: { fontSize: 11, fontWeight: '600' },
-  historyMetricsGrid: { flexDirection: 'row', justifyContent: 'space-between' },
-  historyMetricCol: { flex: 1 },
-  hmLabel: { fontSize: 11, fontWeight: '600' },
-  hmValue: { fontSize: 14, fontWeight: '800', marginTop: 2 },
-  perimetrosLine: {
-    fontSize: 12,
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    padding: 22,
-    paddingBottom: 34,
-    maxHeight: '88%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: { fontSize: 18, fontWeight: '800' },
-  closeBtn: { padding: 4 },
-  row2: { flexDirection: 'row', gap: 10 },
-  fieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    marginBottom: 6,
-    textTransform: 'uppercase',
-  },
-  input: {
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 11,
-    paddingHorizontal: 12,
-    fontSize: 15,
-  },
-  sexBtn: {
-    flex: 1,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  sexBtnText: { fontSize: 13, fontWeight: '700' },
-  subHeading: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  saveButton: {
-    height: 48,
-    borderRadius: 12,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  saveButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  perimetrosIcono: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  perimetrosTitulo: { fontSize: 14, fontWeight: '700' },
+  perimetros: { marginTop: 18 },
 });

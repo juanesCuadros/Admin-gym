@@ -17,7 +17,7 @@ const TEXTO_MOTIVO: Record<MotivoBloqueo, { titulo: string; detalle: string }> =
   suspendido: {
     titulo: 'Servicio no disponible',
     detalle:
-      'El servicio de este gimnasio está suspendido. Puede deberse a falta de pago, a una suspensión por parte de MVC, a la cancelación del servicio o a que venció el período de prueba.',
+      'El servicio de este gimnasio está suspendido. Puede deberse a falta de pago, a una suspensión por parte de GymDesk, a la cancelación del servicio o a que venció el período de prueba.',
   },
   no_encontrado: {
     titulo: 'Gimnasio no encontrado',
@@ -111,7 +111,7 @@ export const BloqueadoPage: React.FC = () => {
             textAlign: 'left',
           }}
         >
-          <div style={{ fontWeight: 500, marginBottom: 4 }}>Contacto de MVC</div>
+          <div style={{ fontWeight: 500, marginBottom: 4 }}>Contacto de GymDesk</div>
           {CONTACTO_MVC ? (
             <div style={{ color: 'var(--text-secondary)', wordBreak: 'break-word' }}>{CONTACTO_MVC}</div>
           ) : (

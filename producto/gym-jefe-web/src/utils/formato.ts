@@ -264,3 +264,23 @@ export function validarRedSocial(usuario?: string | null, red = 'red social'): s
   }
   return null;
 }
+
+/*
+ * Textos «de relleno». Si un dato se cargó desde la documentación de la API (Swagger) sin cambiar los
+ * ejemplos, llega como "string" (y los números en 0). Estas funciones los tratan como vacíos para no mostrarlos.
+ */
+const RELLENOS = new Set(['string', 'null', 'undefined', 'none', 'n/a', 'na', '-', '--', '—']);
+
+/** El texto limpio, o null si está vacío o es un valor de relleno ("string", "null", "-", …). */
+export function textoReal(valor?: string | null): string | null {
+  if (valor === null || valor === undefined) return null;
+  const limpio = String(valor).trim();
+  if (!limpio || RELLENOS.has(limpio.toLowerCase())) return null;
+  return limpio;
+}
+
+/** Una URL http(s) válida, o null. */
+export function urlReal(valor?: string | null): string | null {
+  const t = textoReal(valor);
+  return t && /^https?:\/\/\S+$/i.test(t) ? t : null;
+}

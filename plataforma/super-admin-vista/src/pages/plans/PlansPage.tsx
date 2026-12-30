@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, ColumnDef } from '@/components/data/DataTable';
 import { StatusBadge } from '@/components/data/StatusBadge';
 import { Button } from '@/components/actions/Button';
+import { RowMenu } from '@/components/actions/RowMenu';
 import { ConfirmationDialog } from '@/components/actions/ConfirmationDialog';
 import { Alert } from '@/components/feedback/Alert';
 import { PlanFormModal } from '@/components/business/PlanFormModal';
@@ -13,7 +14,7 @@ import { planService } from '@/services/planService';
 import { parseApiError } from '@/services/api/errorHandler';
 import { Plan } from '@/types/plan.types';
 import { formatCOP } from '@/utils/format';
-import { Pencil, PlusCircle, Power } from 'lucide-react';
+import { PlusCircle } from 'lucide-react';
 
 function limite(v: number | null | undefined): string {
   return v !== null && v !== undefined ? v.toLocaleString('es-CO') : 'Sin límite';
@@ -73,8 +74,8 @@ export const PlansPage: React.FC = () => {
       header: 'Plan',
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text-primary)' }}>{row.nombre}</div>
-          <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', fontFamily: 'var(--font-mono)' }}>
+          <div style={{ color: 'var(--color-text-primary)' }}>{row.nombre}</div>
+          <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', fontFamily: 'var(--font-code)' }}>
             {row.codigo}
           </div>
         </div>
@@ -90,7 +91,7 @@ export const PlansPage: React.FC = () => {
       header: 'Precio mensual',
       align: 'right',
       render: (row) => (
-        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'var(--font-weight-semibold)' }}>{formatCOP(row.precio)}</span>
+        <span>{formatCOP(row.precio)}</span>
       ),
     },
     {
@@ -107,7 +108,7 @@ export const PlansPage: React.FC = () => {
       id: 'gimnasios',
       header: 'Gimnasios',
       align: 'right',
-      render: (row) => <span style={{ fontWeight: 'var(--font-weight-semibold)' }}>{row.gimnasios_actuales}</span>,
+      render: (row) => <span>{row.gimnasios_actuales}</span>,
     },
     {
       id: 'estado',
@@ -115,7 +116,7 @@ export const PlansPage: React.FC = () => {
       render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
           <StatusBadge status={row.activo ? 'activo' : 'cancelado'} label={row.activo ? 'Activo' : 'Inactivo'} size="sm" />
-          <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}>
+          <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', paddingLeft: '13px' }}>
             {row.publico ? 'Público' : 'Solo interno'}
           </span>
         </div>
@@ -126,18 +127,18 @@ export const PlansPage: React.FC = () => {
       header: '',
       align: 'right',
       render: (row) => (
-        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-          <Button variant="ghost" size="sm" leftIcon={<Pencil size={14} />} onClick={() => abrirEditar(row)}>
+        <div style={{ display: 'flex', gap: '4px', alignItems: 'center', justifyContent: 'flex-end' }}>
+          <Button variant="ghost" size="sm" onClick={() => abrirEditar(row)}>
             Editar
           </Button>
-          <Button
-            variant={row.activo ? 'ghost' : 'secondary'}
-            size="sm"
-            leftIcon={<Power size={14} />}
-            onClick={() => abrirCambioEstado(row)}
-          >
-            {row.activo ? 'Desactivar' : 'Activar'}
-          </Button>
+          <RowMenu
+            etiqueta={row.nombre}
+            items={[
+              row.activo
+                ? { label: 'Desactivar plan', onClick: () => abrirCambioEstado(row), destructive: true }
+                : { label: 'Activar plan', onClick: () => abrirCambioEstado(row) },
+            ]}
+          />
         </div>
       ),
     },
@@ -158,11 +159,11 @@ export const PlansPage: React.FC = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="Planes de suscripción"
-        subtitle="Catálogo de planes del SaaS: precio mensual, duración por pago y límites de clientes y staff."
+        title="Planes"
+        subtitle="Precio, duración y límites de cada plan que se asigna a los gimnasios."
         actions={
           <Button variant="primary" leftIcon={<PlusCircle size={16} />} onClick={abrirCrear}>
-            Crear plan
+            Nuevo plan
           </Button>
         }
       />

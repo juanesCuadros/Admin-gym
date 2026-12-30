@@ -65,7 +65,7 @@ export const NotasGimnasio: React.FC<{ gymId: string }> = ({ gymId }) => {
   };
 
   return (
-    <ContentSection title="Notas internas (SA-RF-28)" subtitle="Solo las ve MVC. Una nota guardada no se edita ni se borra.">
+    <ContentSection title="Notas internas" subtitle="Solo las ve MVC. Una nota guardada no se edita ni se borra.">
       <form onSubmit={guardar} noValidate style={{ marginBottom: '20px' }}>
         <FormField label="Nueva nota" error={errorTexto || undefined} helperText={`${texto.length}/${MAX_TEXTO}`}>
           <textarea

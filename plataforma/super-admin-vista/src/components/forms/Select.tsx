@@ -23,7 +23,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           width: '100%',
           backgroundColor: disabled ? 'var(--color-bg-subtle)' : 'var(--color-bg-card)',
           borderRadius: 'var(--radius-md)',
-          border: `1px solid ${hasError ? 'var(--color-error)' : 'var(--color-border-strong)'}`,
+          border: `1px solid ${hasError ? 'var(--color-error)' : 'var(--color-border)'}`,
           transition: 'all var(--transition-fast)',
         }}
       >
@@ -32,12 +32,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           disabled={disabled}
           style={{
             width: '100%',
-            height: '42px',
+            height: '40px',
             padding: '0 36px 0 14px',
             background: 'transparent',
             border: 'none',
             outline: 'none',
-            fontSize: 'var(--font-size-md)',
+            fontSize: '14px',
             color: 'var(--color-text-primary)',
             colorScheme: 'inherit',
             appearance: 'none',

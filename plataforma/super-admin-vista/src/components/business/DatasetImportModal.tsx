@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal } from '@/components/feedback/Modal';
 import { Button } from '@/components/actions/Button';
 import { FormField } from '@/components/forms/FormField';
@@ -7,7 +7,7 @@ import { Select } from '@/components/forms/Select';
 import { useExercises } from '@/hooks/useExercises';
 import { useToast } from '@/hooks/useToast';
 import { parseApiError } from '@/services/api/errorHandler';
-import { Upload, CheckCircle2, FileCode } from 'lucide-react';
+import { Upload, CheckCircle2, FileCode, FolderOpen } from 'lucide-react';
 import { ExerciseImportResponse } from '@/types/exercise.types';
 
 export interface DatasetImportModalProps {
@@ -24,7 +24,7 @@ const sampleDataset = [
     equipo: 'Barra',
     categoria: 'Fuerza',
     instrucciones: 'Colocar barra sobre los trapecios, descender hasta que los muslos queden paralelos al suelo manteniendo columna neutra.',
-    archivo_url: 'https://cdn.gymos.io/exercises/squat.gif',
+    archivo_url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Barbell_Squat/0.jpg',
   },
   {
     nombre_es: 'Peso Muerto Convencional',
@@ -33,7 +33,7 @@ const sampleDataset = [
     equipo: 'Barra',
     categoria: 'Fuerza',
     instrucciones: 'Pies al ancho de hombros, agarre firme de la barra, empuje con las piernas bloqueando cadera y glúteos arriba.',
-    archivo_url: 'https://cdn.gymos.io/exercises/deadlift.gif',
+    archivo_url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Barbell_Deadlift/0.jpg',
   },
   {
     nombre_es: 'Dominadas Pronas',
@@ -42,7 +42,7 @@ const sampleDataset = [
     equipo: 'Peso Corporal',
     categoria: 'Fuerza',
     instrucciones: 'Colgarse de la barra con agarre en pronación, traccionar hasta pasar la barbilla por encima de la barra.',
-    archivo_url: 'https://cdn.gymos.io/exercises/pullup.gif',
+    archivo_url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Pullups/0.jpg',
   },
 ];
 
@@ -60,6 +60,34 @@ export const DatasetImportModal: React.FC<DatasetImportModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [result, setResult] = useState<ExerciseImportResponse | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
+  const archivoRef = useRef<HTMLInputElement>(null);
+
+  // Cuántos ejercicios trae el JSON escrito o cargado (null si todavía no es un JSON válido).
+  const totalDetectado = (() => {
+    try {
+      const v = JSON.parse(jsonText);
+      return Array.isArray(v) ? v.length : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  /** Lee un archivo .json del computador y lo pone en el cuadro de texto. */
+  const cargarArchivo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const archivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!archivo) return;
+    const lector = new FileReader();
+    lector.onload = () => {
+      const texto = String(lector.result || '');
+      setJsonText(texto);
+      setParseError(null);
+      const base = archivo.name.replace(/\.json$/i, '').trim();
+      if (base) setDatasetNombre(base);
+    };
+    lector.onerror = () => setParseError('No se pudo leer el archivo.');
+    lector.readAsText(archivo, 'utf-8');
+  };
 
   const handleImport = async () => {
     setParseError(null);
@@ -99,7 +127,7 @@ export const DatasetImportModal: React.FC<DatasetImportModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Importar Dataset de Ejercicios (RF-24)"
+      title="Importar ejercicios"
       description="Carga masiva de bibliotecas de ejercicios sin duplicados."
       maxWidth="620px"
       footer={
@@ -212,7 +240,11 @@ export const DatasetImportModal: React.FC<DatasetImportModalProps> = ({
             label="Contenido JSON del Dataset"
             required
             error={parseError || undefined}
-            helperText="Formato: array de objetos con nombre_es, grupo_muscular, equipo, etc."
+            helperText={
+              totalDetectado !== null
+                ? `${totalDetectado} ${totalDetectado === 1 ? 'ejercicio listo' : 'ejercicios listos'} para importar.`
+                : 'Formato: array de objetos con nombre_es, grupo_muscular, equipo, archivo_url, etc.'
+            }
           >
             <textarea
               value={jsonText}
@@ -223,7 +255,7 @@ export const DatasetImportModal: React.FC<DatasetImportModalProps> = ({
               rows={9}
               style={{
                 width: '100%',
-                fontFamily: 'var(--font-mono)',
+                fontFamily: 'var(--font-code)',
                 fontSize: 'var(--font-size-xs)',
                 padding: '12px',
                 borderRadius: 'var(--radius-md)',
@@ -236,14 +268,29 @@ export const DatasetImportModal: React.FC<DatasetImportModalProps> = ({
             />
           </FormField>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <input
+              ref={archivoRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={cargarArchivo}
+              style={{ display: 'none' }}
+            />
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setJsonText(JSON.stringify(sampleDataset, null, 2))}
               leftIcon={<FileCode size={14} />}
             >
-              Cargar Plantilla Ejemplo
+              Usar ejemplo
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => archivoRef.current?.click()}
+              leftIcon={<FolderOpen size={14} />}
+            >
+              Cargar archivo .json
             </Button>
           </div>
         </div>

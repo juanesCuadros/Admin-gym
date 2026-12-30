@@ -128,11 +128,11 @@ export const PersonalPage: React.FC = () => {
                 <tr key={`${item.rol}-${item.submodulo}-${idx}`}>
                   <td>
                     <Badge variant={item.rol === 'recepcionista' ? 'info' : 'primary'}>
-                      {item.rol}
+                      {item.rol.charAt(0).toUpperCase() + item.rol.slice(1)}
                     </Badge>
                   </td>
                   <td style={{ fontWeight: 500, textTransform: 'capitalize' }}>
-                    {item.submodulo.replace('_', ' ')}
+                    {item.submodulo.replace(/_/g, ' ')}
                   </td>
                   {(['puede_leer', 'puede_crear', 'puede_editar', 'puede_eliminar'] as const).map(
                     (campo) => (

@@ -34,49 +34,52 @@ export const AlertasSocioBanner: React.FC<{ onAccion?: (a: AlertaSocio) => void 
   const visibles = alertas.filter((a) => !cerradas.includes(a.codigo));
   if (visibles.length === 0) return null;
 
-  const tono = (nivel: AlertaSocio['nivel']) =>
-    nivel === 'urgente'
-      ? { color: colors.error, fondo: 'rgba(239, 68, 68, 0.14)', icono: 'alert-circle' as const }
-      : nivel === 'aviso'
-        ? { color: colors.warning, fondo: 'rgba(245, 158, 11, 0.14)', icono: 'time' as const }
-        : { color: '#38BDF8', fondo: 'rgba(56, 189, 248, 0.14)', icono: 'information-circle' as const };
+  // Tarjeta neutra: el color va solo en el punto del aviso, para no recargar Inicio.
+  const colorDe = (nivel: AlertaSocio['nivel']) =>
+    nivel === 'urgente' ? colors.error : nivel === 'aviso' ? colors.warning : colors.info;
 
   return (
     <View style={styles.lista}>
-      {visibles.map((a) => {
-        const t = tono(a.nivel);
-        return (
+      {visibles.map((a) => (
+        <TouchableOpacity
+          key={a.codigo}
+          activeOpacity={onAccion ? 0.8 : 1}
+          onPress={() => onAccion?.(a)}
+          style={[styles.alerta, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <View style={[styles.punto, { backgroundColor: colorDe(a.nivel) }]} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.titulo, { color: colors.text }]}>{a.titulo}</Text>
+            {!!a.mensaje && <Text style={[styles.mensaje, { color: colors.textSecondary }]}>{a.mensaje}</Text>}
+          </View>
           <TouchableOpacity
-            key={a.codigo}
-            activeOpacity={onAccion ? 0.8 : 1}
-            onPress={() => onAccion?.(a)}
-            style={[styles.alerta, { backgroundColor: t.fondo, borderColor: t.color }]}
+            onPress={() => {
+              cerradasEnEstaApertura = [...cerradasEnEstaApertura, a.codigo];
+              setCerradas(cerradasEnEstaApertura);
+            }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Cerrar aviso"
           >
-            <Ionicons name={t.icono} size={22} color={t.color} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.titulo, { color: colors.text }]}>{a.titulo}</Text>
-              <Text style={[styles.mensaje, { color: colors.textSecondary }]}>{a.mensaje}</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                cerradasEnEstaApertura = [...cerradasEnEstaApertura, a.codigo];
-                setCerradas(cerradasEnEstaApertura);
-              }}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityLabel="Cerrar aviso"
-            >
-              <Ionicons name="close" size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <Ionicons name="close" size={18} color={colors.textMuted} />
           </TouchableOpacity>
-        );
-      })}
+        </TouchableOpacity>
+      ))}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  lista: { gap: 10, marginBottom: 16 },
-  alerta: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
-  titulo: { fontSize: 14, fontWeight: '800' },
+  lista: { gap: 10, marginBottom: 14 },
+  alerta: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  punto: { width: 8, height: 8, borderRadius: 4, marginTop: 5 },
+  titulo: { fontSize: 13, fontWeight: '700' },
   mensaje: { fontSize: 12, marginTop: 2, lineHeight: 17 },
 });

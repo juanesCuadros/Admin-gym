@@ -9,13 +9,8 @@ export interface EmptyStateProps {
   style?: React.CSSProperties;
 }
 
-export const EmptyState: React.FC<EmptyStateProps> = ({
-  title,
-  description,
-  icon,
-  action,
-  style,
-}) => {
+/** Estado vacío discreto: ícono pequeño, una línea de título, ayuda corta y una sola acción. */
+export const EmptyState: React.FC<EmptyStateProps> = ({ title, description, icon, action, style }) => {
   return (
     <div
       style={{
@@ -23,58 +18,43 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '48px 24px',
+        gap: '6px',
+        padding: '36px 24px',
         textAlign: 'center',
-        borderRadius: 'var(--radius-lg)',
-        border: '1px dashed var(--color-border-strong)',
-        backgroundColor: 'var(--color-bg-subtle)',
-        margin: '16px 0',
         ...style,
       }}
     >
-      <div
-        style={{
-          width: '56px',
-          height: '56px',
-          borderRadius: 'var(--radius-full)',
-          backgroundColor: 'var(--color-bg-card)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--color-text-tertiary)',
-          marginBottom: '16px',
-          boxShadow: 'var(--shadow-sm)',
-        }}
-      >
-        {icon || <Inbox size={28} strokeWidth={1.5} />}
+      <div style={{ color: 'var(--color-text-quaternary)', marginBottom: '6px', display: 'flex' }}>
+        {icon || <Inbox size={24} strokeWidth={1.4} />}
       </div>
 
-      <h3
+      <div
         style={{
-          fontSize: 'var(--font-size-lg)',
-          fontWeight: 'var(--font-weight-semibold)',
+          fontSize: 'var(--font-size-md)',
+          fontWeight: 'var(--font-weight-medium)',
           color: 'var(--color-text-primary)',
-          marginBottom: '6px',
+          whiteSpace: 'normal',
         }}
       >
         {title}
-      </h3>
+      </div>
 
       {description && (
         <p
           style={{
+            margin: 0,
             fontSize: 'var(--font-size-sm)',
-            color: 'var(--color-text-secondary)',
-            maxWidth: '360px',
-            marginBottom: action ? '20px' : '0',
+            color: 'var(--color-text-tertiary)',
+            maxWidth: '380px',
             lineHeight: 1.5,
+            whiteSpace: 'normal',
           }}
         >
           {description}
         </p>
       )}
 
-      {action && <div>{action}</div>}
+      {action && <div style={{ marginTop: '12px' }}>{action}</div>}
     </div>
   );
 };

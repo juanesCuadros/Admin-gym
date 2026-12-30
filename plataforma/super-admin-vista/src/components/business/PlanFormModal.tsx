@@ -301,7 +301,7 @@ export const PlanFormModal: React.FC<PlanFormModalProps> = ({ isOpen, onClose, p
               maxLength={40}
               disabled={!esNuevo || bloqueado}
               hasError={!!errorDe('codigo')}
-              style={{ fontFamily: 'var(--font-mono)' }}
+              style={{ fontFamily: 'var(--font-code)' }}
             />
           </FormField>
 

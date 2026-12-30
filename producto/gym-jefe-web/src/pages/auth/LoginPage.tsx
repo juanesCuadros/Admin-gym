@@ -44,7 +44,7 @@ export const LoginPage: React.FC = () => {
     const m = consumirMotivoFinSesion();
     if (m === 'inactividad') return 'Tu sesión terminó por inactividad. Vuelve a iniciar sesión.';
     if (m === 'temporal_vencida')
-      return 'Tu contraseña temporal venció. Pide una nueva al Jefe del gimnasio o, si eres el Jefe, a MVC.';
+      return 'Tu contraseña temporal venció. Pide una nueva al Jefe del gimnasio o, si eres el Jefe, al equipo de GymDesk.';
     if (m === 'expirada') return 'Tu sesión terminó. Vuelve a iniciar sesión.';
     return null;
   });

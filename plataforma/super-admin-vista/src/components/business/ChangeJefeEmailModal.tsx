@@ -73,7 +73,7 @@ export const ChangeJefeEmailModal: React.FC<ChangeJefeEmailModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Cambiar correo del Jefe (SA-RF-29)"
+      title="Cambiar correo del Jefe"
       description="La contraseña actual del Jefe deja de servir: se genera una contraseña temporal nueva que verás una sola vez."
       maxWidth="480px"
       footer={

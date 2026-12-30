@@ -7,12 +7,13 @@ import { Select } from '@/components/forms/Select';
 import { DataTable, ColumnDef } from '@/components/data/DataTable';
 import { StatusBadge } from '@/components/data/StatusBadge';
 import { Button } from '@/components/actions/Button';
+import { RowMenu } from '@/components/actions/RowMenu';
 import { ExerciseModal } from '@/components/business/ExerciseModal';
 import { DatasetImportModal } from '@/components/business/DatasetImportModal';
 import { useExercises } from '@/hooks/useExercises';
 import { useToast } from '@/hooks/useToast';
 import { Exercise } from '@/types/exercise.types';
-import { Dumbbell, PlusCircle, Upload, Edit, Eye, EyeOff, Film } from 'lucide-react';
+import { Dumbbell, PlusCircle, Upload } from 'lucide-react';
 
 export const ExercisesPage: React.FC = () => {
   const {
@@ -46,6 +47,8 @@ export const ExercisesPage: React.FC = () => {
       toastError('No se pudo modificar el estado del ejercicio.');
     }
   };
+
+  const hayFiltros = !!(search || grupoMuscular || categoria || activo !== undefined);
 
   const columns: ColumnDef<Exercise>[] = [
     {
@@ -84,10 +87,10 @@ export const ExercisesPage: React.FC = () => {
     },
     {
       id: 'nombre',
-      header: 'Ejercicio (ES / EN)',
+      header: 'Ejercicio',
       render: (row) => (
         <div>
-          <div style={{ fontWeight: 'var(--font-weight-semibold)', color: 'var(--color-text-primary)' }}>
+          <div style={{ color: 'var(--color-text-primary)' }}>
             {row.nombre_es}
           </div>
           {row.nombre_en && (
@@ -100,21 +103,8 @@ export const ExercisesPage: React.FC = () => {
     },
     {
       id: 'grupo_muscular',
-      header: 'Grupo Muscular',
-      render: (row) => (
-        <span
-          style={{
-            display: 'inline-block',
-            padding: '2px 8px',
-            borderRadius: 'var(--radius-xs)',
-            backgroundColor: 'var(--color-bg-subtle)',
-            fontSize: 'var(--font-size-xs)',
-            fontWeight: 'var(--font-weight-medium)',
-          }}
-        >
-          {row.grupo_muscular || 'General'}
-        </span>
-      ),
+      header: 'Grupo muscular',
+      render: (row) => <span>{row.grupo_muscular || 'General'}</span>,
     },
     {
       id: 'equipo',
@@ -129,7 +119,7 @@ export const ExercisesPage: React.FC = () => {
       id: 'categoria',
       header: 'Categoría',
       render: (row) => (
-        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}>
+        <span style={{ color: 'var(--color-text-secondary)' }}>
           {row.categoria || 'Fuerza'}
         </span>
       ),
@@ -149,7 +139,7 @@ export const ExercisesPage: React.FC = () => {
       id: 'version',
       header: 'Versión',
       render: (row) => (
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}>
+        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}>
           v{row.version}
         </span>
       ),
@@ -159,27 +149,25 @@ export const ExercisesPage: React.FC = () => {
       header: '',
       align: 'right',
       render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '4px' }}>
           <Button
             variant="ghost"
-            size="sm"
-            onClick={() => handleToggle(row)}
-            title={row.activo ? 'Desactivar ejercicio' : 'Activar ejercicio'}
-          >
-            {row.activo ? <EyeOff size={15} /> : <Eye size={15} />}
-          </Button>
-
-          <Button
-            variant="secondary"
             size="sm"
             onClick={() => {
               setSelectedExercise(row);
               setIsExerciseModalOpen(true);
             }}
-            leftIcon={<Edit size={14} />}
           >
             Editar
           </Button>
+          <RowMenu
+            etiqueta={row.nombre_es}
+            items={[
+              row.activo
+                ? { label: 'Desactivar ejercicio', onClick: () => handleToggle(row), destructive: true }
+                : { label: 'Activar ejercicio', onClick: () => handleToggle(row) },
+            ]}
+          />
         </div>
       ),
     },
@@ -188,8 +176,8 @@ export const ExercisesPage: React.FC = () => {
   return (
     <PageContainer>
       <PageHeader
-        title="Catálogo Global de Ejercicios"
-        subtitle="Biblioteca multimedia estandarizada compartida por todos los tenants de la red SaaS (RF-21/RF-24)."
+        title="Catálogo de ejercicios"
+        subtitle="Ejercicios compartidos por todos los gimnasios de la red."
         actions={
           <div style={{ display: 'flex', gap: '10px' }}>
             <Button
@@ -197,7 +185,7 @@ export const ExercisesPage: React.FC = () => {
               onClick={() => setIsImportModalOpen(true)}
               leftIcon={<Upload size={16} />}
             >
-              Importar Dataset (RF-24)
+              Importar ejercicios
             </Button>
             <Button
               variant="primary"
@@ -207,7 +195,7 @@ export const ExercisesPage: React.FC = () => {
               }}
               leftIcon={<PlusCircle size={16} />}
             >
-              Nuevo Ejercicio
+              Nuevo ejercicio
             </Button>
           </div>
         }
@@ -218,13 +206,14 @@ export const ExercisesPage: React.FC = () => {
         <SearchInput
           value={search}
           onChange={setSearch}
-          placeholder="Buscar por nombre o equipamiento…"
+          placeholder="Nombre o equipamiento"
           style={{ maxWidth: '320px' }}
         />
 
-        <div style={{ width: '180px' }}>
+        <div style={{ width: '200px' }}>
           <Select
             value={grupoMuscular}
+            aria-label="Grupo muscular"
             onChange={(e) => setGrupoMuscular(e.target.value)}
             options={[
               { value: '', label: 'Todos los músculos' },
@@ -239,9 +228,10 @@ export const ExercisesPage: React.FC = () => {
           />
         </div>
 
-        <div style={{ width: '160px' }}>
+        <div style={{ width: '200px' }}>
           <Select
             value={categoria}
+            aria-label="Categoría"
             onChange={(e) => setCategoria(e.target.value)}
             options={[
               { value: '', label: 'Todas las categorías' },
@@ -254,17 +244,18 @@ export const ExercisesPage: React.FC = () => {
           />
         </div>
 
-        <div style={{ width: '150px' }}>
+        <div style={{ width: '180px' }}>
           <Select
             value={activo === undefined ? '' : String(activo)}
+            aria-label="Estado"
             onChange={(e) => {
               const val = e.target.value;
               setActivo(val === '' ? undefined : val === 'true');
             }}
             options={[
               { value: '', label: 'Todos los estados' },
-              { value: 'true', label: 'Solo Activos' },
-              { value: 'false', label: 'Solo Inactivos' },
+              { value: 'true', label: 'Solo activos' },
+              { value: 'false', label: 'Solo inactivos' },
             ]}
           />
         </div>
@@ -278,30 +269,18 @@ export const ExercisesPage: React.FC = () => {
         isLoading={isLoading}
         error={error}
         onRetry={refetch}
-        emptyTitle="Catálogo vacío o sin coincidencias"
-        emptyDescription="Puedes cargar un dataset inicial (ej. Wger) o registrar ejercicios individualmente."
+        emptyTitle={hayFiltros ? 'Sin resultados' : 'Aún no hay ejercicios'}
+        emptyDescription={
+          hayFiltros
+            ? 'Ningún ejercicio coincide con la búsqueda o los filtros.'
+            : 'Importa un listado inicial (por ejemplo, de Wger) para empezar el catálogo.'
+        }
         emptyAction={
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setIsImportModalOpen(true)}
-              leftIcon={<Upload size={14} />}
-            >
-              Cargar Dataset Inicial
+          hayFiltros ? undefined : (
+            <Button variant="secondary" size="sm" onClick={() => setIsImportModalOpen(true)} leftIcon={<Upload size={14} />}>
+              Importar ejercicios
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setSelectedExercise(null);
-                setIsExerciseModalOpen(true);
-              }}
-              leftIcon={<PlusCircle size={14} />}
-            >
-              Crear Ejercicio
-            </Button>
-          </div>
+          )
         }
       />
 

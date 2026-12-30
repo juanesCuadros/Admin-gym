@@ -36,6 +36,7 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
   const [activo, setActivo] = useState<boolean>(true);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [falloImagen, setFalloImagen] = useState<boolean>(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
         setActivo(true);
       }
       setFormErrors({});
+      setFalloImagen(false);
     }
   }, [isOpen, exercise]);
 
@@ -69,6 +71,10 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
 
     if (!nombreEs.trim()) {
       setFormErrors({ nombre_es: 'El nombre en español es obligatorio.' });
+      return;
+    }
+    if (archivoUrl.trim() && !urlValida) {
+      setFormErrors({ archivo_url: 'Debe ser un enlace que empiece por http:// o https://' });
       return;
     }
 
@@ -114,12 +120,14 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
   };
 
   const isEdit = !!exercise;
+  const urlLimpia = archivoUrl.trim();
+  const urlValida = /^https?:\/\/\S+$/i.test(urlLimpia);
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isEdit ? 'Editar Ejercicio Global' : 'Nuevo Ejercicio Global (RF-22)'}
+      title={isEdit ? 'Editar ejercicio' : 'Nuevo ejercicio'}
       description="Los ejercicios globales están disponibles para todos los gimnasios del SaaS GymDesk."
       maxWidth="560px"
       footer={
@@ -205,14 +213,52 @@ export const ExerciseModal: React.FC<ExerciseModalProps> = ({
           </FormField>
         </div>
 
-        <FormField label="URL del Recurso Visual / GIF Ilustrativo" optional error={formErrors.archivo_url}>
+        <FormField
+          label="Imagen o GIF (enlace)"
+          optional
+          error={formErrors.archivo_url}
+          helperText="Enlace directo a la imagen o GIF (termina en .gif, .jpg o .png). Es lo que ven el gimnasio y la app."
+        >
           <TextInput
             value={archivoUrl}
-            onChange={(e) => setArchivoUrl(e.target.value)}
-            placeholder="https://cdn.gymos.io/exercises/bench-press.gif"
+            onChange={(e) => {
+              setArchivoUrl(e.target.value);
+              setFalloImagen(false);
+            }}
+            placeholder="https://…/press-de-banca.gif"
             leftElement={<ImageIcon size={16} />}
+            hasError={!!formErrors.archivo_url}
           />
         </FormField>
+
+        {urlValida && (
+          <div
+            style={{
+              height: 150,
+              marginBottom: 8,
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--color-border)',
+              backgroundColor: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            }}
+          >
+            {falloImagen ? (
+              <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-tertiary)' }}>
+                No se pudo cargar la imagen con ese enlace.
+              </span>
+            ) : (
+              <img
+                src={urlLimpia}
+                alt={`Vista previa: ${nombreEs || 'ejercicio'}`}
+                onError={() => setFalloImagen(true)}
+                style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+              />
+            )}
+          </div>
+        )}
 
         <FormField label="Instrucciones Técnicas de Ejecución" optional>
           <textarea

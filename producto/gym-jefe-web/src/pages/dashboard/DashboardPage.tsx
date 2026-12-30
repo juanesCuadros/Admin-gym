@@ -101,7 +101,7 @@ export const DashboardPage: React.FC = () => {
   const acciones: AccionRapida[] = [
     puedeIngreso && {
       clave: 'checkin',
-      titulo: 'Check-in',
+      titulo: 'Registrar ingreso',
       ruta: '/control-ingreso',
       icono: <ShieldCheck size={18} />,
     },
